@@ -3009,3 +3009,54 @@ Mục tiêu: người học mở lộ trình là biết hôm nay cần học gì
 - Điền email liên hệ thật vào `frontend/legal.html` (chỗ đánh dấu `data-legal-contact`).
 - Có tài khoản SMTP và tên miền, rồi chạy `docker compose` trên máy chủ thật (đã chạy thử được trên máy phát triển).
 - Tài khoản có từ trước chưa có bản ghi đồng ý điều khoản. Nếu muốn, sau này có thể thêm bước đề nghị đồng ý khi họ đăng nhập.
+
+## Bổ sung 28/11/2026 · Phiên bản 5.88.0: Dùng tốt hơn khi công khai (nhóm B)
+
+**Yêu cầu:** làm nhóm B trong bản đề xuất sau khi duyệt toàn bộ trang web.
+
+**Thay đổi:**
+1. **Học liệu**
+   - Phần **"Cho tuần N của lộ trình"** đứng đầu, gồm các học liệu đã duyệt của những bài trong tuần học hiện tại. API `/learning-resources` thêm trường `this_week`, tính từ lộ trình của chính người học. Chưa có lộ trình thì không có phần này.
+   - Phần còn lại chia theo kỹ năng. Mỗi nhóm hiện 4 thẻ và có nút **"Xem thêm N học liệu"**; mỗi học liệu chỉ xuất hiện một lần.
+   - Khi tìm hoặc lọc, kết quả hiện 12 thẻ một lần.
+   - Bấm "Xem thêm" chuyển con trỏ bàn phím tới thẻ đầu tiên vừa hiện.
+   - Chiều cao trang: 7.781 px còn 4.619 px trên máy tính, 19.642 px còn 10.024 px trên điện thoại.
+2. **Nút và liên kết quá nhỏ**
+   - Đã sửa các nút và liên kết nhỏ hơn 24 px (theo WCAG 2.5.8): tiêu đề thẻ học liệu, "Xem tất cả" và "Xem thêm" trên bảng điều khiển, hai nút tắt gợi ý của AI.
+   - Đo lại trên điện thoại cho 11 trang chính: chỉ còn ô tick "Hiện tên tôi". Ô này nằm trong một nhãn bấm được nên vùng bấm thực tế lớn hơn.
+3. **Tệp cho công cụ tìm kiếm và trình duyệt**
+   - `/robots.txt`: cho đọc trang giới thiệu và trang chính sách, chặn `/app`, `/api/`, `/login`, `/docs`.
+   - `/sitemap.xml`: liệt kê hai trang công khai. Địa chỉ lấy từ `CAREERADAPT_PUBLIC_URL`; ở production mà chưa đặt địa chỉ này thì trả 404, không dùng Host của yêu cầu.
+   - `/favicon.ico`: tạo từ biểu tượng có sẵn.
+4. **Đường dẫn cũ thiếu mã**
+   - `#/result` chuyển tới Kết quả bài làm, `#/mini` tới Nhắc nhở, `#/tests/run` và `#/tests/report` tới Kiểm tra kiến thức, thay vì báo "Không tìm thấy trang".
+   - Đường dẫn có mã vẫn mở đúng trang như trước.
+5. **Bảng điều khiển**
+   - Cạnh nhãn "Chậm lịch N ngày" có nút **"Dời lịch từ hôm nay"**, có hỏi xác nhận, dùng đúng API dời lịch của trang Lộ trình.
+   - Lời chào dùng tên gọi, tức chữ cuối của họ tên. Họ tên đầy đủ hiện khi di chuột vào tên.
+6. **Kiểm tra tải**
+   - Cách đo: bản sao dữ liệu với 100 tài khoản học viên mới và 5 học viên có dữ liệu. Mỗi người dùng ảo mở lần lượt 8 trang và API dùng nhiều nhất, liên tục, mỗi lần 45 giây.
+   - Kết quả:
+     - 1 tiến trình: 50 người khoảng 159 yêu cầu/giây, p95 553 ms; 100 người khoảng 147 yêu cầu/giây, p95 888 ms.
+     - `CAREERADAPT_WORKERS=4`: 50 người khoảng 310 yêu cầu/giây, p95 370 ms; 100 người khoảng 302 yêu cầu/giây, p95 633 ms.
+     - **Không có lỗi nào.**
+   - Trang chậm nhất là Xếp hạng và lương.
+   - Kết quả và khuyến nghị số tiến trình đã ghi vào `docs/TRIEN_KHAI.md` mục 5.
+   - Lần đo này không gồm chấm bài có chạy code hay gọi AI.
+7. Bản dịch tiếng Anh cho chữ mới. Các cụm có số được viết thành một câu để dịch đúng.
+
+**Kiểm chứng:**
+- `tests/test_v588_group_b.py`, 10 test:
+  - phần tuần này: đúng các học liệu đã duyệt của bài trong tuần; không có khi chưa có lộ trình; bộ lọc vẫn đúng;
+  - `robots.txt` và `sitemap.xml`; production không dùng Host lạ;
+  - `favicon.ico` đúng định dạng;
+  - chuyển hướng đường dẫn cũ, nút dời lịch, kích thước nút, lời chào.
+- Edge trên bản sao dữ liệu, 1440 px và 390 px:
+  - Phần tuần 1 có 9 học liệu, hiện 4; các nhóm kỹ năng hiện 4 thẻ mỗi nhóm; bấm Xem thêm mở hết nhóm.
+  - Lọc mức 2 ra 26 kết quả, hiện 12, có nút Xem thêm.
+  - 4 đường dẫn cũ chuyển đúng trang.
+  - Nút dời lịch: hỏi xác nhận → thông báo "Đã cập nhật lộ trình…" → nhãn chậm lịch biến mất.
+  - `robots`, `sitemap`, `favicon` trả 200.
+  - Tiếng Anh không còn chữ Việt ở trang Học liệu.
+  - Không cuộn ngang, không lỗi console.
+- Toàn bộ bộ test: 1396 passed, 10 skipped, 1 failed trong 10 phút 24 giây. Test bị lỗi là test_i18n_literals, vì một chú thích code lấy tên thật làm ví dụ; đã bỏ tên đó, chạy lại file đạt 1/1.

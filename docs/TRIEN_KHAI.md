@@ -96,14 +96,30 @@ docker compose exec app python -m backend.create_admin   # tạo quản trị vi
 
 - **Múi giờ:** tên thư mục sao lưu và thời gian trong nhật ký của container là giờ UTC (giờ Việt Nam trừ 7).
 
-## 5. Theo dõi khi đang chạy
+## 5. Sức chịu tải
+
+Kết quả đo ngày 28/11/2026, phiên bản 5.88, trên một laptop 8 nhân. Máy chạy cả máy chủ lẫn công cụ đo, và mỗi người dùng ảo gửi yêu cầu liên tục, không nghỉ:
+
+| Cấu hình | Người dùng ảo cùng lúc | Yêu cầu/giây | p50 / p95 | Lỗi |
+|---|---|---|---|---|
+| 1 tiến trình | 50 | 159 | 286 / 553 ms | 0 |
+| 1 tiến trình | 100 | 147 | 595 / 888 ms | 0 |
+| `CAREERADAPT_WORKERS=4` | 50 | 310 | 124 / 370 ms | 0 |
+| `CAREERADAPT_WORKERS=4` | 100 | 302 | 263 / 633 ms | 0 |
+
+- Người dùng thật thường mở vài trang mỗi phút, nên 100 người dùng ảo gửi liên tục nặng hơn nhiều so với 100 người thật.
+- **Khuyên dùng:** đặt `CAREERADAPT_WORKERS` bằng số nhân CPU của máy chủ, tối đa khoảng 4, trong `.env`.
+- Trang chậm nhất là Xếp hạng và lương (tính lại bảng xếp hạng mỗi lần mở).
+- Lần đo này không gồm chấm bài có chạy code hay gọi AI; hai việc đó tốn tài nguyên nhất và đã có giới hạn riêng (`CAREERADAPT_GRADING_WORKERS`, hạn mức token AI).
+
+## 6. Theo dõi khi đang chạy
 
 - **Theo dõi uptime:** `GET /health/ready` trả 200 khi đọc được cả hai CSDL và 503 khi không. Gắn vào UptimeRobot hoặc Better Stack.
 - **Mã yêu cầu:** mỗi phản hồi có header `X-Request-ID`. Khi có lỗi ngoài dự kiến, người dùng thấy thông báo kèm mã này, và nhật ký ghi lỗi đầy đủ cùng mã. Tìm bằng `grep <mã> careeradapt.log`.
 - **Sentry (không bắt buộc):** cài gói `sentry-sdk` rồi đặt `SENTRY_DSN`. Không gửi cookie, header đăng nhập hay IP.
 - **Không bao giờ ghi vào nhật ký:** mật khẩu, mã phiên, mã xác nhận, nội dung bài làm.
 
-## 6. Chạy thử trên một máy, không đụng tới `.env`
+## 7. Chạy thử trên một máy, không đụng tới `.env`
 
 ```bash
 CAREERADAPT_ENV_FILE=/đường/dẫn/test.env CAREERADAPT_DOMAIN=localhost CAREERADAPT_HTTP_PORT=8080 CAREERADAPT_HTTPS_PORT=8443     docker compose -p catest up -d --build
@@ -116,7 +132,7 @@ CAREERADAPT_ENV_FILE=/đường/dẫn/test.env CAREERADAPT_DOMAIN=localhost CARE
 - Caddy dùng chứng chỉ cục bộ, nên trình duyệt sẽ cảnh báo. Đây là chuyện bình thường khi chạy thử.
 - Dọn sau khi thử: `docker compose -p catest down -v` (xóa cả dữ liệu thử).
 
-## 7. Kiểm tra trước khi mở cho mọi người
+## 8. Kiểm tra trước khi mở cho mọi người
 
 - [ ] Có HTTPS. Trang `/docs` trả 404 (tắt khi production).
 - [ ] Tạo tài khoản mới: nhận email xác nhận; chưa xác nhận thì không đăng nhập được; xác nhận xong thì đăng nhập được.

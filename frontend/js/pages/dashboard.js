@@ -1,5 +1,5 @@
 /** Dashboard: every number comes from the same APIs the plan tabs use; a widget without data says so. */
-import { api, app, emptyView, esc, fmtDate, fmtDateTime, LOCALE, safeUrl, setView, skillName, statusBadge } from "../core.js";
+import { api, app, confirmDialog, emptyView, esc, fmtDate, fmtDateTime, LOCALE, register, safeUrl, setView, skillName, statusBadge, toast, withBusy } from "../core.js";
 import { botBody } from "../bot.js";
 import { icon, skillIcon, tile } from "../icons.js";
 import { EVENTS } from "./progress.js";
@@ -99,15 +99,20 @@ function hero(state, gap, journey) {
         line = "Quy trình đang chờ bạn ở bước này.";
         actions = `<a class="btn btn-light" href="#/flow"><span>Tiếp tục</span>${icon("arrow")}</a>`;
     }
-    const behind = plan?.behind?.days ? `<span class="hero-state is-late"><i aria-hidden="true"></i><span>Chậm lịch ${plan.behind.days} ngày</span></span>` : "";
+    const behind = plan?.behind?.days ? `<span class="hero-state is-late"><i aria-hidden="true"></i><span>Chậm lịch ${plan.behind.days} ngày</span></span>
+        <button class="hero-state hero-state-btn" type="button" data-act="replan">${icon("calendar")}<span>Dời lịch từ hôm nay</span></button>` : "";
     return `<section class="hero hero-v2 hero-v3"><div class="hero-copy">
         <div class="hero-states"><span class="hero-state ${tone}"><i aria-hidden="true"></i><span>${status}</span></span>${behind}</div>
-        <h2>${greeting()}, <span class="hero-name" data-no-i18n>${esc(app.user.full_name)}</span>! <span class="hero-wave" aria-hidden="true">👋</span></h2>
+        <h2>${greeting()}, <span class="hero-name" data-no-i18n title="${esc(app.user.full_name)}">${esc(givenName(app.user.full_name))}</span>! <span class="hero-wave" aria-hidden="true">👋</span></h2>
         <p>${line}</p>
         <div class="hero-actions">${actions}</div>
         ${heroStats(plan, gap?.value)}</div>
         ${heroArt()}</section>`;
 }
+
+/** 5.88: the greeting uses the given name, which is the last word of a Vietnamese full name, so a long name does not
+ *  take two large lines; the full name stays in the tooltip and everywhere else. */
+export const givenName = fullName => (String(fullName || "").trim().split(/\s+/).pop() || "");
 
 const shortcut = (href, name, tone, title, text) => `<a class="card link-card" href="${href}">${tile(name, tone)}<div><strong>${esc(title)}</strong><span class="sub">${esc(text)}</span></div><span class="go">${icon("arrow")}</span></a>`;
 
@@ -235,4 +240,16 @@ export async function renderDashboard() {
         </div>
         <div class="grid grid-main">${progressCard(state, gap, roadmap, attempts, journey)}${activityCard(history)}</div>
         <div class="grid grid-main">${resourcesCard(roadmap, catalogue)}${roadmapCard(state, roadmap)}</div></div>`);
+    register({
+        actions: {
+            replan: async element => {
+                if (!(await confirmDialog("Dời lịch từ hôm nay?", "Các bài còn lại được xếp lại từ hôm nay theo mức đã xác thực hiện tại. Bài đã hoàn thành, thời gian học, lịch ôn tập và lịch sử được giữ nguyên; phiên bản cũ vẫn lưu trong lịch sử lộ trình.", { confirmLabel: "Dời lịch" }))) return;
+                await withBusy(element, async () => {
+                    const result = await api("/me/journey/replan", { method: "POST" });
+                    toast(result.message, "good");
+                    renderDashboard();
+                });
+            },
+        },
+    });
 }

@@ -12,7 +12,7 @@ import secrets
 import sys
 from pathlib import Path
 from fastapi import FastAPI, Request, status
-from fastapi.responses import JSONResponse, FileResponse, RedirectResponse
+from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.exceptions import RequestValidationError, HTTPException
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
@@ -339,6 +339,29 @@ if FRONTEND_DIR.exists():
         page = FileResponse(str(FRONTEND_DIR / "landing.html"), headers=NO_CACHE_HEADERS)
         page.headers["Content-Security-Policy"] = "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'"
         return page
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def serve_favicon():
+        return FileResponse(str(FRONTEND_DIR / "img" / "favicon.ico"), media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/robots.txt", include_in_schema=False)
+    def serve_robots(request: Request):
+        """5.88: search engines may read the public pages only; the app, the API and sign-in pages stay out."""
+        lines = ["User-agent: *", "Allow: /gioi-thieu", "Allow: /chinh-sach", "Disallow: /app", "Disallow: /api/", "Disallow: /login", "Disallow: /docs"]
+        base = config.PUBLIC_URL or (None if config.ENVIRONMENT == "production" else str(request.base_url).rstrip("/"))
+        if base:
+            lines.append(f"Sitemap: {base}/sitemap.xml")
+        return PlainTextResponse("\n".join(lines) + "\n", headers={"Cache-Control": "public, max-age=3600"})
+
+    @app.get("/sitemap.xml", include_in_schema=False)
+    def serve_sitemap(request: Request):
+        """The two public pages. The address comes from CAREERADAPT_PUBLIC_URL, never from the request's Host in production."""
+        base = config.PUBLIC_URL or (None if config.ENVIRONMENT == "production" else str(request.base_url).rstrip("/"))
+        if not base:
+            return PlainTextResponse("Not found", status_code=404)
+        urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in ("/gioi-thieu", "/chinh-sach"))
+        body = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
+        return Response(body, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
 
     @app.get("/chinh-sach", tags=["Frontend SPA"])
     def serve_legal():

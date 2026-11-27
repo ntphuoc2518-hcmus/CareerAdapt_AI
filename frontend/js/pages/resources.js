@@ -26,6 +26,35 @@ function resourcesHero(overview) {
     });
 }
 
+const GROUP_SHOWN = 4;
+const PAGE = 12;
+
+/** A list of cards where only the first ``shown`` are visible; the rest open with "Xem thêm" (5.88). */
+function cardList(items, key, shown) {
+    const extra = items.length - shown;
+    return `<div class="grid grid-2 res-list" data-res-list="${esc(key)}">${items.map((item, index) => card(item).replace("<article ", `<article ${index >= shown ? "hidden " : ""}`)).join("")}</div>
+        ${extra > 0 ? `<button class="btn btn-ghost res-more" type="button" data-act="more" data-list="${esc(key)}">${icon("arrow")}<span data-more-label>Xem thêm ${extra} học liệu</span></button>` : ""}`;
+}
+
+/** Unfiltered view: this week's resources first, then one section per skill. Each resource appears once. */
+function groupedView(data) {
+    const byId = Object.fromEntries(data.items.map(item => [item.resource_id, item]));
+    const weekIds = (data.this_week?.resource_ids || []).filter(id => byId[id]);
+    const used = new Set(weekIds);
+    const week = weekIds.length
+        ? `<section class="res-group is-week"><h2 class="h-ic">${icon("calendar")}<span>Cho tuần ${data.this_week.week_number} của lộ trình</span></h2>
+            <p class="sub small">Học liệu của các bài trong tuần học hiện tại.</p>${cardList(weekIds.map(id => byId[id]), "week", GROUP_SHOWN)}</section>` : "";
+    const groups = new Map();
+    data.items.filter(item => !used.has(item.resource_id)).forEach(item => {
+        const skill = item.skill_ids[0] || "";
+        if (!groups.has(skill)) groups.set(skill, []);
+        groups.get(skill).push(item);
+    });
+    const sections = [...groups.entries()].map(([skill, items]) => `<section class="res-group"><h2 class="h-ic">${skill ? skillIcon(skill) : icon("book")}<span>${skill ? esc(skillName(skill)) : "Khác"}</span><span class="badge badge-muted">${items.length}</span></h2>
+        ${cardList(items, `skill-${skill}`, GROUP_SHOWN)}</section>`).join("");
+    return week + sections;
+}
+
 export async function renderResources() {
     let overview = null;
     const draw = async (filters, { focusResults = false } = {}) => {
@@ -42,12 +71,26 @@ export async function renderResources() {
                 <label class="field"><span>Nhà cung cấp</span><select class="select" name="provider"><option value="">Tất cả</option>${options(data.filters.providers, filters.provider)}</select></label>
                 <div class="res-filter-actions"><button class="btn btn-primary" type="submit">${icon("filter")}<span>Lọc</span></button>${filtered ? '<button class="btn btn-ghost" type="button" data-act="clear-filters">Bỏ lọc</button>' : ""}</div></div></form>
             <p class="sub res-count" id="res-count" tabindex="-1" aria-live="polite">${data.total} học liệu</p>
-            ${data.items.length ? `<div class="grid grid-2">${data.items.map(card).join("")}</div>` : `<div class="card">${emptyView("Không có học liệu phù hợp", "Hãy đổi bộ lọc.")}</div>`}</div>`);
+            ${!data.items.length ? `<div class="card">${emptyView("Không có học liệu phù hợp", "Hãy đổi bộ lọc.")}</div>` : filtered ? cardList(data.items, "results", PAGE) : groupedView(data)}</div>`);
         if (focusResults) document.getElementById("res-count")?.focus({ preventScroll: true });
     };
     await draw({});
     register({
-        actions: { "clear-filters": () => draw({}, { focusResults: true }) },
+        actions: {
+            "clear-filters": () => draw({}, { focusResults: true }),
+            // Reveal the next cards of one list; the first newly shown card takes focus so keyboard users keep their place.
+            more: element => {
+                const list = document.querySelector(`[data-res-list="${CSS.escape(element.dataset.list)}"]`);
+                const hidden = [...list.querySelectorAll(":scope > article[hidden]")];
+                const step = element.dataset.list === "results" ? PAGE : hidden.length;
+                hidden.slice(0, step).forEach(item => { item.hidden = false; });
+                hidden[0]?.querySelector("a")?.focus({ preventScroll: true });
+                const left = hidden.length - step;
+                if (left > 0) {
+                    element.querySelector("[data-more-label]").textContent = `Xem thêm ${left} học liệu`;
+                } else element.remove();
+            },
+        },
         forms: { filter: async form => draw(formData(form), { focusResults: true }) },
     });
 }

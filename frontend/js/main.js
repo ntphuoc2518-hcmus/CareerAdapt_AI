@@ -49,7 +49,9 @@ const ROUTES = [
 ];
 
 // Old links land on the place that replaced them.
-const MOVED = { "/target": "/process", "/assess": "/process", "/gap": "/plan/da/gap", "/roadmap": "/plan/da/roadmap", "/progress": "/plan/da/progress" };
+const MOVED = { "/target": "/process", "/assess": "/process", "/gap": "/plan/da/gap", "/roadmap": "/plan/da/roadmap", "/progress": "/plan/da/progress",
+    // 5.88: these pages need an id; a link without one (an old bookmark, a cut-off reminder) goes to the list it came from.
+    "/result": "/plan/da/exam", "/mini": "/plan/da/progress", "/tests/run": "/tests", "/tests/report": "/tests" };
 
 function renderNav() {
     // Experts granted the right (and administrators) also see the page for writing questions.

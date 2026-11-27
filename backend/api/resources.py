@@ -22,6 +22,26 @@ LINK_CHECK_INTERVAL_DAYS = 30
 LEARNER_HIDDEN = {"source_note", "review_note", "reviewed_by"}
 
 
+def _this_week(user: AuthenticatedUser, approved: set[str]) -> Optional[dict]:
+    """5.88: the approved resources of the lessons in the learner's current roadmap week, in lesson order, so the page
+    can show them first. None without a roadmap or before its first week."""
+    from backend.learning_journey import journey
+
+    try:
+        week = (journey(user.user_id) or {}).get("this_week")
+    except HTTPException:
+        return None
+    if not week:
+        return None
+    ids: list[str] = []
+    for lesson in week.get("lessons", []):
+        activity = store.get_activity(lesson.get("activity_id")) or {}
+        for resource_id in activity.get("resource_ids", []):
+            if resource_id in approved and resource_id not in ids:
+                ids.append(resource_id)
+    return {"week_number": week["week_number"], "resource_ids": ids} if ids else None
+
+
 @router.get("/learning-resources")
 def learner_resources(
     skill_id: Optional[str] = Query(default=None),
@@ -50,6 +70,7 @@ def learner_resources(
     items = [{key: value for key, value in item.items() if key not in LEARNER_HIDDEN} for item in items]
     return {
         "items": items, "total": len(items),
+        "this_week": _this_week(current_user, {item["resource_id"] for item in every}),
         "filters": {"providers": sorted({item["provider"] for item in every}), "languages": sorted({item["language"] for item in every}), "skills": sorted({code for item in every for code in item.get("skill_ids", [])})},
     }
 

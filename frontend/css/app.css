@@ -135,7 +135,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card-title > div { min-width: 0; }
 .card-title .sub { margin-top: 2px; }
 .card-title > h3 { align-self: center; }
-.card-title h3 a { color: var(--navy-900); text-decoration: none; }
+.card-title h3 a { display: inline-block; padding-block: 2px; color: var(--navy-900); text-decoration: none; }
 .card-title h3 a:hover { color: var(--brand); text-decoration: underline; }
 /* A card with an illustration panel beside its content. */
 .with-art { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 22px; align-items: stretch; }
@@ -3439,7 +3439,7 @@ button.rd-flag:hover { text-decoration: underline; }
 .ai-moment-ask.is-primary .ic { color: currentColor; }
 .ai-moment-ask.is-primary:hover { background: var(--brand-strong); }
 .ai-moment-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 9px; }
-:is(.ai-moment-mute, .ai-moment-off) { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--fs-xs); }
+:is(.ai-moment-mute, .ai-moment-off) { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 0; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--fs-xs); }
 :is(.ai-moment-mute, .ai-moment-off):hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .ai-moment-mute .ic { width: 13px; height: 13px; }
 .ai-moment-timer { position: absolute; right: 14px; bottom: 0; left: 14px; height: 2px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--mood) 12%, transparent); }
@@ -3920,3 +3920,17 @@ body.tour-open .ai-moment { visibility: hidden; }
 @media (max-width: 760px) {
     .rk-climb-body { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 5.88: Học liệu grouped by week and skill, with "Xem thêm". */
+.res-group { display: flex; flex-direction: column; gap: var(--sp-3); }
+.res-group > h2 { margin: var(--sp-2) 0 0; font-size: var(--fs-xl); }
+.res-group > h2 .badge { margin-left: 4px; }
+.res-group.is-week { padding: var(--sp-4); border: 1px solid color-mix(in srgb, var(--brand) 25%, var(--border)); border-radius: var(--radius); background: color-mix(in srgb, var(--brand) 5%, var(--surface)); }
+.res-group.is-week > p { margin: -6px 0 0; }
+.res-more { align-self: center; min-height: 40px; }
+
+/* 5.88: reschedule next to "Chậm lịch" on the dashboard. */
+.hero-v2 .hero-state.hero-state-btn { min-height: 32px; color: inherit; font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: pointer; }
+.hero-v2 .hero-state.hero-state-btn:hover { background: rgba(255, 255, 255, .2); }
+.hero-v2 .hero-state.hero-state-btn .ic { width: 15px; height: 15px; }
+.card-head > a.small { display: inline-flex; align-items: center; min-height: 28px; padding-inline: 4px; }
