@@ -11,6 +11,7 @@ Raw JD/CV text is never persisted; only the learner's confirmed choices are.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
@@ -34,6 +35,8 @@ class ConfirmedSkill(BaseModel):
     skill_code: str = Field(min_length=1, max_length=40)
     level: int = Field(ge=0, le=3)
     description: str = Field(default="", max_length=600)
+    # 5.67: where the learner used the skill. Context for the learner and the Assistant only, never evidence.
+    source: Optional[Literal["NONE", "COURSE", "PROJECT", "WORK"]] = None
 
 
 class ConfirmRequest(BaseModel):
@@ -112,7 +115,7 @@ def confirm(body: ConfirmRequest, current_user: AuthenticatedUser = Depends(get_
         raise HTTPException(status_code=422, detail="Danh sách kỹ năng không hợp lệ.")
     now = datetime.now(timezone.utc).isoformat()
     profile["self_reported_skills"] = [
-        {"skill_code": item.skill_code, "level": item.level, "evidence_note": item.description.strip()} for item in body.skills
+        {"skill_code": item.skill_code, "level": item.level, "evidence_note": item.description.strip(), **({"evidence_source": item.source} if item.source else {})} for item in body.skills
     ]
     profile["skill_report"] = {"confirmed_at": now, "products": [p.strip()[:220] for p in body.products if p.strip()]}
     profile["updated_at"] = now

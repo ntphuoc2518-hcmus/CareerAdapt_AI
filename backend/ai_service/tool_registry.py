@@ -38,6 +38,7 @@ TOOLS = {tool.name: tool for tool in (
     Tool("search_approved_learning_resources", "Tìm học liệu đã duyệt theo từ khóa hoặc kỹ năng.", ctx.search_approved_learning_resources, {
         "type": "object", "properties": {"query": {"type": "string", "maxLength": 200}, "skill_code": {"type": "string", "enum": SKILL_CODES}}, "additionalProperties": False}),
     Tool("get_my_career_journey_summary", "Tóm tắt toàn bộ hành trình Career Adapt của người dùng hiện tại.", ctx.get_my_career_journey_summary, NO_ARGUMENTS),
+    Tool("get_career_adapt_process_guide", "Mô tả chính thức các bước của Quy trình Career Adapt (mục đích, cách làm, quy định từng bước) và bước hiện tại của người dùng. Dùng cho câu hỏi về quy trình, các bước, cách dùng hệ thống hay quy định bài kiểm tra.", ctx.get_career_adapt_process_guide, NO_ARGUMENTS),
 )}
 
 

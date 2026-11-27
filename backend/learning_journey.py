@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException, status
@@ -392,6 +392,7 @@ def _week(week: dict, states: dict[str, dict], today: Optional[date] = None) -> 
             "activity_id": item["activity_id"], "title": item.get("title") or activity.get("title"), "target_skill": item.get("target_skill"), "target_level": item.get("target_level"),
             "allocated_hours": item.get("allocated_hours"), "segment": item.get("segment"), "total_segments": item.get("total_segments"), "estimated_hours": activity.get("estimated_hours"),
             **{key: state.get(key) for key in ("learning_state", "level_short", "confirm_level", "retry_at", "review_state", "review_due_at", "study_seconds", "time_percent", "session", "review_micro_id", "open_check_id", "review_cycle_days")},
+            **_resource_hint(activity),
         }
         lessons.append(lesson)
         topics.setdefault(item.get("target_skill"), []).append(lesson)
@@ -413,6 +414,140 @@ def _week(week: dict, states: dict[str, dict], today: Optional[date] = None) -> 
     }
 
 
+def this_week(user_id: uuid.UUID, weeks: list[dict], today: date, timezone_name: str, budget_hours: Optional[float]) -> Optional[dict]:
+    """The roadmap week that holds today (5.70), with the study time of sessions started in it.
+
+    Time comes from the study sessions themselves (in the learner's time zone), never from the plan. Before the
+    first week starts there is no week yet; after the last week, the last week is shown so late lessons stay visible."""
+    from backend.learning_cycle_service import zone_of
+
+    if not weeks:
+        return None
+    current = next((week for week in weeks if week["start_date"] <= today.isoformat() <= week["end_date"]), None)
+    if current is None:
+        if today.isoformat() < weeks[0]["start_date"]:
+            return None
+        current = weeks[-1]
+    zone = zone_of(timezone_name)
+    seconds = 0
+    for row in store.db.query("SELECT * FROM study_sessions WHERE user_id = ? AND archived_by_run IS NULL", (_key(user_id),)):
+        started = datetime.fromisoformat(row["started_at"])
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=timezone.utc)
+        if current["start_date"] <= started.astimezone(zone).date().isoformat() <= current["end_date"]:
+            seconds += elapsed_seconds(row)
+    days_left = max(0, (date.fromisoformat(current["end_date"]) - today).days + 1)
+    return {"week_number": current["week_number"], "start_date": current["start_date"], "end_date": current["end_date"], "is_past": today.isoformat() > current["end_date"],
+            "days_left": days_left, "study_seconds": seconds, "budget_hours": budget_hours, "lessons_total": current["lessons_total"], "lessons_done": current["lessons_done"],
+            "lessons": [lesson for topic in current["topics"] for lesson in topic["lessons"]]}
+
+
+NOTE_MAX_CHARS = 5000
+RHYTHM_DAYS = 28
+
+
+def _local_day(iso: str, zone) -> date:
+    moment = datetime.fromisoformat(iso)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(zone).date()
+
+
+def study_rhythm(user_id: uuid.UUID, today: date, timezone_name: str, budget_hours: Optional[float] = None) -> dict:
+    """Study time per local day, from the learner's own study sessions (5.71, extended in 5.83).
+
+    A day counts when a study session started on it (in the learner's time zone). The current run of study days may
+    end yesterday, so a day not studied yet does not break it before it is over. The longest run looks at every
+    session the learner has. Nothing here is estimated: days without a session are 0.
+    """
+    from backend.learning_cycle_service import zone_of
+
+    zone = zone_of(timezone_name)
+    per_day: dict[str, int] = {}
+    for row in store.db.query("SELECT * FROM study_sessions WHERE user_id = ? AND archived_by_run IS NULL", (_key(user_id),)):
+        key = _local_day(row["started_at"], zone).isoformat()
+        per_day[key] = per_day.get(key, 0) + elapsed_seconds(row)
+    seconds_on = lambda day: per_day.get(day.isoformat(), 0)  # noqa: E731
+    first = today - timedelta(days=RHYTHM_DAYS - 1)
+    days = [{"date": (first + timedelta(days=offset)).isoformat(), "seconds": seconds_on(first + timedelta(days=offset))} for offset in range(RHYTHM_DAYS)]
+    streak = 0
+    cursor = today if seconds_on(today) else today - timedelta(days=1)
+    while seconds_on(cursor):
+        streak += 1
+        cursor -= timedelta(days=1)
+    longest = run = 0
+    previous = None
+    for day in sorted(date.fromisoformat(key) for key, value in per_day.items() if value > 0):
+        run = run + 1 if previous and day - previous == timedelta(days=1) else 1
+        longest = max(longest, run)
+        previous = day
+    # The calendar runs Monday to Sunday: this week and the three before it. Days after today are marked as future.
+    monday = today - timedelta(days=today.weekday())
+    start = monday - timedelta(days=21)
+    calendar = [{"date": (start + timedelta(days=offset)).isoformat(), "seconds": seconds_on(start + timedelta(days=offset)),
+                 "future": start + timedelta(days=offset) > today, "today": start + timedelta(days=offset) == today} for offset in range(28)]
+    weeks = [{"start": (start + timedelta(days=7 * index)).isoformat(), "end": (start + timedelta(days=7 * index + 6)).isoformat(),
+              "seconds": sum(item["seconds"] for item in calendar[7 * index:7 * index + 7]), "current": index == 3} for index in range(4)]
+    active = [item for item in days if item["seconds"] > 0]
+    best = max(active, key=lambda item: (item["seconds"], item["date"])) if active else None
+    total = sum(item["seconds"] for item in days)
+    return {"days": days, "streak_days": streak, "longest_streak": longest, "active_days": len(active), "today_seconds": seconds_on(today),
+            "studied_today": seconds_on(today) > 0, "calendar": calendar, "weeks": weeks, "weekly_budget_hours": budget_hours,
+            "total_seconds": total, "average_active_seconds": round(total / len(active)) if active else 0, "best_day": best}
+
+
+def today_plan(week: Optional[dict], rhythm: dict, next_lesson: Optional[dict]) -> Optional[dict]:
+    """What to do today (5.71): the next lesson, and the minutes that keep this week on its hour budget.
+
+    The minutes split what is left of the weekly budget over the days left in the week; nothing is invented when
+    there is no week or no budget."""
+    if not week or week.get("is_past") or not week.get("budget_hours"):
+        return {"next_lesson": next_lesson, "suggested_minutes": None, "studied_seconds": rhythm["today_seconds"], "week_left_minutes": None} if next_lesson else None
+    left_seconds = max(0.0, float(week["budget_hours"]) * 3600 - week["study_seconds"])
+    # Today's own study already counts toward the week, so it is added back before splitting over the days left.
+    per_day = (left_seconds + rhythm["today_seconds"]) / max(1, week["days_left"])
+    return {"next_lesson": next_lesson, "suggested_minutes": int(-(-per_day // 60)), "studied_seconds": rhythm["today_seconds"], "week_left_minutes": int(-(-left_seconds // 60))}
+
+
+def lesson_note(user_id: uuid.UUID, activity_id: str) -> Optional[dict]:
+    row = store.db.one("SELECT body, updated_at FROM lesson_notes WHERE user_id = ? AND activity_id = ? AND archived_by_run IS NULL", (_key(user_id), activity_id))
+    return {"body": row["body"], "updated_at": row["updated_at"]} if row else None
+
+
+def save_note(user_id: uuid.UUID, activity_id: str, body: str) -> dict:
+    """Keep the learner's own note on a lesson of their roadmap. An empty note removes it."""
+    roadmap_activity(user_id, activity_id)
+    text = body.strip()
+    if len(text) > NOTE_MAX_CHARS:
+        raise HTTPException(status_code=422, detail=f"Ghi chú tối đa {NOTE_MAX_CHARS} ký tự.")
+    key = _key(user_id)
+    now = utcnow().isoformat()
+    if not text:
+        store.db.execute("DELETE FROM lesson_notes WHERE user_id = ? AND activity_id = ? AND archived_by_run IS NULL", (key, activity_id))
+        return {"body": "", "updated_at": None}
+    updated = store.db.execute("UPDATE lesson_notes SET body = ?, updated_at = ? WHERE user_id = ? AND activity_id = ? AND archived_by_run IS NULL", (text, now, key, activity_id))
+    if not getattr(updated, "rowcount", 0):
+        store.db.execute("INSERT INTO lesson_notes(note_id, user_id, activity_id, body, updated_at) VALUES (?, ?, ?, ?, ?)", (str(uuid.uuid4()), key, activity_id, text, now))
+    return {"body": text, "updated_at": now}
+
+
+def resource_marks(user_id: uuid.UUID, activity_id: str) -> list[str]:
+    return [row["resource_id"] for row in store.db.query("SELECT resource_id FROM resource_marks WHERE user_id = ? AND activity_id = ? AND archived_by_run IS NULL ORDER BY marked_at", (_key(user_id), activity_id))]
+
+
+def mark_resource(user_id: uuid.UUID, activity_id: str, resource_id: str, done: bool) -> list[str]:
+    """Mark one of the lesson's approved resources as studied, or clear the mark. It is a checklist, not evidence."""
+    _, activity = roadmap_activity(user_id, activity_id)
+    if resource_id not in {item["resource_id"] for item in _resources(activity)}:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Học liệu này không thuộc bài học.")
+    key = _key(user_id)
+    if done:
+        store.db.execute("INSERT OR IGNORE INTO resource_marks(mark_id, user_id, activity_id, resource_id, marked_at) VALUES (?, ?, ?, ?, ?)", (str(uuid.uuid4()), key, activity_id, resource_id, utcnow().isoformat()))
+    else:
+        store.db.execute("DELETE FROM resource_marks WHERE user_id = ? AND activity_id = ? AND resource_id = ? AND archived_by_run IS NULL", (key, activity_id, resource_id))
+    return resource_marks(user_id, activity_id)
+
+
 def journey(user_id: uuid.UUID) -> Optional[dict]:
     """Roadmap overview: when it ends, progress, lessons waiting for a check, the next lesson and the weeks."""
     roadmap = store.roadmaps.get(user_id) or {}
@@ -422,7 +557,8 @@ def journey(user_id: uuid.UUID) -> Optional[dict]:
     states = lesson_states(user_id)
     from backend.learning_cycle_service import get_preferences, local_today
 
-    today = local_today(get_preferences(user_id))
+    preferences = get_preferences(user_id)
+    today = local_today(preferences)
     weeks = [_week(week, states, today) for week in schedule.get("scheduled_weeks", [])]
     late = [week for week in weeks if week["overdue_days"]]
     total = len(states)
@@ -445,6 +581,9 @@ def journey(user_id: uuid.UUID) -> Optional[dict]:
                             for activity_id, entry in (roadmap.get("activity_plan") or {}).items() if entry.get("carried_over")],
         "retired_lessons": roadmap.get("retired_lessons", []), "change_reason": roadmap.get("change_reason"), "replanned_at": roadmap.get("replanned_at"),
         "final": final_assessment.status_for(user_id, states),
+        "this_week": (current_week := this_week(user_id, weeks, today, preferences["timezone"], roadmap.get("weekly_hours_budget"))),
+        "rhythm": (rhythm := study_rhythm(user_id, today, preferences["timezone"], roadmap.get("weekly_hours_budget"))),
+        "today": today_plan(current_week, rhythm, following),
         "behind": {"weeks": len(late), "days": max(week["overdue_days"] for week in late), "lessons": sum(week["lessons_total"] - week["lessons_done"] for week in late)} if late else None,
     }
 
@@ -458,6 +597,13 @@ def week_detail(user_id: uuid.UUID, week_number: int) -> dict:
     position = numbers.index(week_number)
     return {**week, "previous_week": numbers[position - 1] if position else None, "next_week": numbers[position + 1] if position + 1 < len(numbers) else None,
             "weeks_total": len(numbers), "current_session": overview["current_session"]}
+
+
+def _resource_hint(activity: dict) -> dict:
+    """Where to learn a lesson, for the roadmap lists (5.66): its first two approved, reachable resources and the count.
+    The full list stays on the lesson page."""
+    usable = [item for item in _resources(activity) if item["available"]]
+    return {"resources_total": len(usable), "resources": [{key: item[key] for key in ("resource_id", "title", "provider", "resource_type", "url", "estimated_minutes")} for item in usable[:2]]}
 
 
 def _resources(activity: dict) -> list[dict]:
@@ -494,6 +640,7 @@ def lesson_detail(user_id: uuid.UUID, activity_id: str) -> dict:
         "reviews": [review_summary(row) for row in reviews if row["status"] in (*GRADED, "PENDING")],
         "review_presets": list(REVIEW_PRESETS), "review_limits": {"min": MIN_CYCLE_DAYS, "max": MAX_CYCLE_DAYS},
         "mistakes": lesson_mistakes(user_id, activity),
+        "note": lesson_note(user_id, activity_id), "note_max_chars": NOTE_MAX_CHARS, "resource_marks": resource_marks(user_id, activity_id),
     }
 
 

@@ -34,7 +34,7 @@ def _headers(client):
 
 def _register(client, email, password=STRONG, confirm=None, **extra):
     body = {"email": email, "password": password, "full_name": "Kiểm Thử Phiên",
-            "confirm_password": password if confirm is None else confirm, **extra}
+            "confirm_password": password if confirm is None else confirm, "accept_terms": True, **extra}
     return client.post("/api/v1/auth/register", headers=_headers(client), json=body)
 
 

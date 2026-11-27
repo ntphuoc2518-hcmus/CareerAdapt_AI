@@ -267,8 +267,10 @@ const has = selector => element => Boolean(element.querySelector(selector));
 const PANELS = {
     // 5.49: the whole section fits on one screen, so nothing hides behind a button.
     overview: [],
-    // 5.50: score, next step and the skill table are the section; the basis is already a closed <details>.
-    exam: [],
+    // 5.85: score, next step and the skill table stay; the AI comment and the basis open from a button.
+    exam: [
+        { id: "notes", title: "Nhận xét và căn cứ", hint: "Nhận xét của AI và nguồn của kết quả", icon: "sparkles", match: el => el.matches(".rs-bottom") },
+    ],
     gap: [
         { id: "detail", title: "Chi tiết và bằng chứng", hint: "Bảng mức, trọng số và bằng chứng từng kỹ năng", icon: "file", match: el => el.matches(".gap-card") && !el.matches(".gap-main") },
         { id: "priority", title: "Kỹ năng ưu tiên", hint: "Nên học gì trước và mức đáp ứng mục tiêu", icon: "target", match: el => el.matches(".gap-split") },
@@ -279,10 +281,13 @@ const PANELS = {
         { id: "final", title: "Bài đánh giá tổng hợp", hint: "Bài đánh giá cuối lộ trình", icon: "trophy", match: el => el.matches(".jr-final") },
         { id: "other", title: "Bài chưa xếp và bài cũ", hint: "Hoạt động chưa xếp lịch, bài từ phiên bản trước", icon: "file", match: el => el.matches(".jr-unscheduled") },
     ],
-    // 5.51: ranking, comparison and salary are all in view; the level guide is a button in the hero.
-    rank: [],
+    // 5.85: the ranking and the salary stay in view; the comparison with the group and the level spread open from a button.
+    rank: [
+        { id: "compare", title: "So với nhóm và phân bố", hint: "Bạn so với trung bình nhóm, số học viên ở mỗi trình độ", icon: "chart", match: el => el.matches(".rk2-row") },
+    ],
     progress: [
         { id: "log", title: "Nhật ký và thay đổi kỹ năng", hint: "Hoạt động đã làm và các lần đổi mức", icon: "clock", match: el => el.matches(".rm-more, .rm-records") },
+        { id: "settings", title: "Thiết lập nhắc", hint: "Bật tắt từng loại nhắc, chu kỳ ôn và múi giờ", icon: "filter", match: el => el.matches(".rm-settings") },
     ],
 };
 function keepDisclosed(key) {

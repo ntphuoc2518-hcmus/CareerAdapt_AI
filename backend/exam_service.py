@@ -93,6 +93,36 @@ def _seen_items(user_id: uuid.UUID) -> set[str]:
     return seen
 
 
+ANSWER_KINDS = {"sql": "Viết truy vấn SQL", "python": "Viết code Python", "text": "Trả lời bằng văn bản"}
+
+
+def preview(user_id: uuid.UUID) -> dict:
+    """What the test will hold, shown before the learner starts it (5.67): one task per skill the JD weighs, its
+    difficulty (from the JD's level, never the declared one), the kind of answer and its time. Only these facts
+    leave the server; the questions themselves are drawn when the test starts."""
+    from backend.engine.exam_grader import exam_items, tier_for_target
+
+    run = career_process.guard_step(user_id, "EXAM", "xem trước bài kiểm tra")
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Bài kiểm tra chỉ làm trong Quy trình Career Adapt.")
+    profile = store.get_or_create_profile(user_id)
+    requirements = (profile.get("target_jd") or {}).get("requirements_by_skill", {})
+    declared = {item["skill_code"]: item.get("level") for item in profile.get("self_reported_skills", [])}
+    planned = plan_questions(requirements, declared, set(), 0, author_id=str(user_id))
+    items = [entry for entry in exam_items() if entry.get("author_id") != str(user_id)]
+    tasks = []
+    for question in planned:
+        tier = tier_for_target(question["target_level"])
+        minutes = sorted({int(entry["minutes"]) for entry in items if entry["skill_code"] == question["skill_code"] and entry["tier"] == tier}) or [int(question["minutes"])]
+        tasks.append({
+            "label": question["label"], "skill_code": question["skill_code"], "tier": tier, "tier_label": TIER_LABELS[tier], "target_level": question["target_level"],
+            "declared_level": question["declared_level"], "answer_type": question["answer_type"], "answer_kind": ANSWER_KINDS.get(question["answer_type"], ""),
+            "minutes_min": minutes[0], "minutes_max": minutes[-1], "weight_percent": round(100 * question["weight"]),
+        })
+    return {"tasks": tasks, "total_minutes_min": sum(task["minutes_min"] for task in tasks), "total_minutes_max": sum(task["minutes_max"] for task in tasks),
+            "note": "Đề cụ thể được rút khi bạn bấm Bắt đầu; độ khó theo mức JD yêu cầu, không theo mức bạn tự khai."}
+
+
 def start(user_id: uuid.UUID) -> dict:
     """Create the single attempt for this run, or resume it. Resuming never restarts the clock."""
     run = career_process.guard_step(user_id, "EXAM", "bắt đầu bài kiểm tra")

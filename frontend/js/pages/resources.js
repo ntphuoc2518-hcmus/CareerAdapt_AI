@@ -13,8 +13,7 @@ function card(item) {
         <p class="small">${esc(item.learning_outcome)}</p>
         <div class="row">${item.topic ? `<span class="badge">${icon("book")}<span>${esc(item.topic)}</span></span>` : ""}${item.skill_ids.map(code => `<span class="badge">${skillIcon(code)}${esc(skillName(code))}</span>`).join("")}<span class="badge badge-muted">${icon("chart")}<span>Mức ${item.level}</span></span></div>
         <p class="meta">${icon("clock")}<span>≈ ${fmtHours(item.estimated_minutes / 60)} (${esc(item.duration_source)}) · ${esc(item.cost_access)}</span></p>
-        <p class="sub small">${statusBadge(item.link_status)} Kiểm tra link: ${fmtDate(item.last_checked_at)}</p>
-        <p class="sub small">${esc(item.source_note)}</p></article>`;
+        <p class="sub small">${statusBadge(item.link_status)} Kiểm tra link: ${fmtDate(item.last_checked_at)}</p></article>`;
 }
 
 /* 5.57: the shared page hero counts the catalogue as it stood on the first, unfiltered load; filtering only changes

@@ -36,7 +36,13 @@ def salary_reference() -> Optional[dict]:
         return None
     low, high = bands[0]["value"], bands[-1]["value"]
     growth = round((high - low) / low * 100) if len(bands) > 1 and low > 0 and high > low else None
-    return {**data, "bands": bands, "growth_percent": growth}
+    if row and "missing_bands" not in data:
+        # Saved before 5.86: the groups the same report leaves out are those listed in the reviewed file.
+        reviewed = json.loads(SALARY_FILE.read_text(encoding="utf-8"))
+        if (reviewed.get("source") or {}).get("url") == (data.get("source") or {}).get("url"):
+            data = {**data, "missing_bands": reviewed.get("missing_bands", [])}
+    missing = [str(label)[:80] for label in data.get("missing_bands", []) if str(label).strip()][:8]
+    return {**data, "bands": bands, "missing_bands": missing, "growth_percent": growth}
 
 
 def save_salary_reference(data: dict) -> dict:
@@ -122,6 +128,45 @@ def _shown_name(user_id: str) -> str:
     return (account or {}).get("full_name") or ANONYMOUS
 
 
+MILESTONES = (10, 25, 50)
+
+
+def _points_to_pass(mine: dict, target: dict) -> int:
+    """Level points the learner must add to rank above ``target``. Ties on points go to the higher entry score, which
+    does not change, so an equal score needs one point more."""
+    return max(0, target["level_points"] - mine["level_points"] + (0 if mine["score"] > target["score"] else 1))
+
+
+def _climb(user_id: uuid.UUID, entries: list[dict], mine: dict, enough: bool, skill: Optional[str]) -> dict:
+    """How to move up (5.86): the next place, the Top 10/25/50% marks and the skills whose verified level can still grow.
+
+    Only counts and level points are returned, never who is ahead. The Top marks need the same minimum group size as the
+    other group figures. The skills come from the learner's own gap to the target JD: raising any of them by one verified
+    level adds one point to the current-level ranking."""
+    from backend.targeting import evaluate_learner
+
+    above = [entry for entry in entries if (entry["level_points"], entry["score"]) > (mine["level_points"], mine["score"])]
+    following = min(above, key=lambda entry: (entry["level_points"], entry["score"])) if above else None
+    total = len(entries)
+    milestones = []
+    if enough:
+        for percent in MILESTONES:
+            cut = max(1, total * percent // 100)
+            if mine["rank"] <= cut:
+                milestones.append({"percent": percent, "reached": True, "points_needed": 0})
+            else:
+                milestones.append({"percent": percent, "reached": False, "points_needed": _points_to_pass(mine, entries[cut - 1])})
+    room = mine["max_points"] - mine["level_points"]
+    gaps = [item for item in evaluate_learner(user_id)["skill_evaluations"] if (not skill or item["skill_code"] == skill)]
+    skills = [{"skill_code": item["skill_code"], "level": item["current_level"] or 0, "target_level": item["target_level"], "weight": item["weight"]}
+              for item in sorted(gaps, key=lambda item: (-item["weight"], item["skill_code"])) if (item["current_level"] or 0) < item["target_level"]]
+    # Sharing first place: one more verified level puts the learner alone at the top.
+    tied = sum(1 for entry in entries if entry is not mine and (entry["level_points"], entry["score"]) == (mine["level_points"], mine["score"]))
+    needed = _points_to_pass(mine, following) if following else (1 if tied else 0)
+    return {"is_first": following is None, "tied": tied if following is None else 0, "next_rank": following["rank"] if following else None, "points_needed": needed,
+            "reachable": needed <= room, "room": room, "milestones": milestones, "skills": skills[:3]}
+
+
 def ranking(user_id: uuid.UUID, career_code: str = "DATA_ANALYST", basis: str = "exam", skill: Optional[str] = None) -> dict:
     """The leaderboard as this learner may see it: other people are anonymous unless they chose to show their name.
 
@@ -169,6 +214,7 @@ def ranking(user_id: uuid.UUID, career_code: str = "DATA_ANALYST", basis: str = 
         "my_levels": mine["levels"] if mine else None,
         "total": total, "min_cohort": MIN_COHORT, "enough": enough, "board": board,
         "me": view(mine) if mine else None,
+        "climb": _climb(user_id, entries, mine, enough, skill) if mine else None,
         "top_percent": max(1, math.ceil(mine["rank"] / total * 100)) if mine and enough else None,
         "visible": bool((store.profiles.get(user_id) or {}).get(VISIBLE_FIELD)),
         "rule": rules[basis] + (" Chỉ tính một kỹ năng đã chọn." if skill else "") + " Mỗi người tính bài kiểm tra Career Adapt gần nhất đã chấm.",

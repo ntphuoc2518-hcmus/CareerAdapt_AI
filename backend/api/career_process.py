@@ -72,6 +72,8 @@ class SalaryBody(BaseModel):
     bands: list[SalaryBand] = Field(min_length=1, max_length=8)
     overall: Optional[SalaryBand] = None
     missing_note: str = Field(default="", max_length=300)
+    # 5.86: experience groups the source does not publish; shown as "chưa công bố", never filled in.
+    missing_bands: list[str] = Field(default_factory=list, max_length=8)
     scope_note: str = Field(default="", max_length=400)
     source: SalarySource
 
@@ -103,6 +105,12 @@ def skill_options(current_user: AuthenticatedUser = Depends(get_current_user)):
 def start_run(body: StartRequest, current_user: AuthenticatedUser = Depends(get_current_user)):
     """Bắt đầu quy trình. Nghề mô phỏng và tài khoản đã có quy trình đều bị từ chối."""
     return career_process.public_run(career_process.start_run(current_user.user_id, body.career_code))
+
+
+@router.get("/exam/preview")
+def exam_preview(current_user: AuthenticatedUser = Depends(get_current_user)):
+    """Xem trước bài kiểm tra: kỹ năng, độ khó, loại bài và thời gian. Không gửi đề hay đáp án."""
+    return exam_service.preview(current_user.user_id)
 
 
 @router.post("/exam/start")
@@ -155,6 +163,21 @@ def confirm_result(current_user: AuthenticatedUser = Depends(get_current_user)):
     if run is None:
         raise HTTPException(status_code=404, detail="Chưa có quy trình.")
     return career_process.public_run(career_process.advance(run, "RESULT"))
+
+
+@router.get("/roadmap/estimate")
+def roadmap_estimate(current_user: AuthenticatedUser = Depends(get_current_user)):
+    """Số giờ học lộ trình cần, tính bằng cùng bộ lập lộ trình, để chọn giờ mỗi tuần và số tuần cho khớp. Không lưu gì."""
+    from backend.api.roadmaps import estimate_plan, verified_lessons
+
+    user_id = current_user.user_id
+    run = career_process.guard_step(user_id, "ROADMAP", "ước tính lộ trình")
+    if run is None:
+        raise HTTPException(status_code=404, detail="Chưa có quy trình.")
+    existing = store.roadmaps.get(user_id) or {}
+    if run["payload"].get("goal_history") and existing.get("schedule"):
+        return estimate_plan(user_id, completed_override=verified_lessons(user_id, existing.get("activity_plan") or {}))
+    return estimate_plan(user_id)
 
 
 @router.post("/roadmap")

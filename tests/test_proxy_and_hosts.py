@@ -55,8 +55,12 @@ def send(port: int, method: str, path: str, headers: dict, body=None) -> int:
 
 
 def test_a_host_outside_the_allow_list_is_refused(server):
-    assert send(server, "GET", "/health", {"Host": "careeradapt.test"}) == 200
-    assert send(server, "GET", "/health", {"Host": "evil.example"}) == 400
+    assert send(server, "GET", "/api", {"Host": "careeradapt.test"}) == 200
+    assert send(server, "GET", "/api", {"Host": "evil.example"}) == 400
+    assert send(server, "GET", "/login", {"Host": "evil.example"}) == 400
+    # 5.87: the health checks are called by the container and the proxy on internal addresses, so they answer any
+    # Host (found running docker compose); they return no user data.
+    assert send(server, "GET", "/health", {"Host": "evil.example"}) == 200
 
 
 def test_login_limits_count_the_client_behind_a_trusted_proxy(server):

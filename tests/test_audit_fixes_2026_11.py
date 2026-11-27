@@ -227,7 +227,7 @@ def _forgot(monkeypatch, host: str):
     plain.get("/api/v1/auth/csrf")
     csrf = plain.cookies.get("careeradapt_csrf")
     headers = {"origin": f"http://{host}", "x-csrf-token": csrf, "host": host}
-    plain.post("/api/v1/auth/register", json={"email": email, "full_name": "Reset Audit", "password": "Lantern#Pass2026", "confirm_password": "Lantern#Pass2026"}, headers=headers)
+    plain.post("/api/v1/auth/register", json={"email": email, "full_name": "Reset Audit", "password": "Lantern#Pass2026", "confirm_password": "Lantern#Pass2026", "accept_terms": True}, headers=headers)
     plain.post("/api/v1/auth/password/forgot", json={"email": email}, headers=headers)
     return sent
 

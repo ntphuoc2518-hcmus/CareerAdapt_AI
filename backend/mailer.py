@@ -1,4 +1,4 @@
-"""Outbound account email (password reset).
+"""Outbound account email (password reset, email confirmation).
 
 Configure SMTP with CAREERADAPT_SMTP_HOST, CAREERADAPT_SMTP_PORT (default 587),
 CAREERADAPT_SMTP_USER, CAREERADAPT_SMTP_PASSWORD and CAREERADAPT_MAIL_FROM.
@@ -35,25 +35,53 @@ RESET_BODY = {
 }
 
 
+VERIFY_SUBJECT = {
+    "vi": "Xác nhận email CareerAdapt AI",
+    "en": "Confirm your CareerAdapt AI email",
+}
+VERIFY_BODY = {
+    "vi": (
+        "Xin chào {name},\n\n"
+        "Bạn vừa tạo tài khoản CareerAdapt AI với email {email}.\n"
+        "Mở liên kết sau trong vòng 24 giờ để xác nhận email và bắt đầu sử dụng:\n\n{link}\n\n"
+        "Nếu bạn không tạo tài khoản này, hãy bỏ qua email; tài khoản sẽ không dùng được khi chưa xác nhận."
+    ),
+    "en": (
+        "Hello {name},\n\n"
+        "You just created a CareerAdapt AI account with {email}.\n"
+        "Open this link within 24 hours to confirm your email and start using it:\n\n{link}\n\n"
+        "If you did not create this account, ignore this email; it cannot be used until it is confirmed."
+    ),
+}
+
+
 def _is_production() -> bool:
     return os.getenv("CAREERADAPT_ENV", "development").lower() == "production"
 
 
 def send_password_reset(email: str, name: str, link: str, language: str = "vi") -> None:
     language = language if language in RESET_BODY else "vi"
-    body = RESET_BODY[language].format(name=name, email=email, link=link)
+    _send(email, RESET_SUBJECT[language], RESET_BODY[language].format(name=name, email=email, link=link), "Password reset")
+
+
+def send_email_verification(email: str, name: str, link: str, language: str = "vi") -> None:
+    language = language if language in VERIFY_BODY else "vi"
+    _send(email, VERIFY_SUBJECT[language], VERIFY_BODY[language].format(name=name, email=email, link=link), "Email confirmation")
+
+
+def _send(email: str, subject: str, body: str, kind: str) -> None:
     host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
     if not host:
         if _is_production():
-            logger.error("Password reset requested but SMTP is not configured; no email was sent.")
+            logger.error("%s requested but SMTP is not configured; no email was sent.", kind)
         else:
-            print(f"\n[DEV MAIL] To: {email}\n[DEV MAIL] Subject: {RESET_SUBJECT[language]}\n{body}\n", flush=True)
+            print(f"\n[DEV MAIL] To: {email}\n[DEV MAIL] Subject: {subject}\n{body}\n", flush=True)
         return
 
     message = EmailMessage()
     message["From"] = os.getenv("CAREERADAPT_MAIL_FROM", "no-reply@careeradapt.local")
     message["To"] = email
-    message["Subject"] = RESET_SUBJECT[language]
+    message["Subject"] = subject
     message.set_content(body)
     try:
         with smtplib.SMTP(host, int(os.getenv("CAREERADAPT_SMTP_PORT", "587")), timeout=10) as smtp:
@@ -64,4 +92,4 @@ def send_password_reset(email: str, name: str, link: str, language: str = "vi") 
             smtp.send_message(message)
     except (OSError, smtplib.SMTPException):
         # The response stays generic either way, so a mail outage never reveals which emails exist.
-        logger.exception("Password reset email could not be delivered.")
+        logger.exception("%s email could not be delivered.", kind)

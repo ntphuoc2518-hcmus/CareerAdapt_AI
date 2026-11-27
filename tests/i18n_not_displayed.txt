@@ -70,3 +70,4 @@ ${item.name ? `Bảng
 ` : "Kết quả"}
 Bạn là trợ lý học tập của CareerAdapt AI. Bài kiểm tra đã được hệ thống chấm theo đáp án chuẩn; bạn chỉ giải thích kết quả trong 'facts'. Không chấm lại, không đổi điểm, không thêm con số nào ngoài facts. Điểm mạnh chỉ lấy từ strong_topics, phần cần ôn chỉ lấy từ weak_topics và câu sai. Gợi ý học liệu chỉ được nêu tên có trong review_resources. Viết ngắn gọn, tiếng Việt, xưng 'bạn'. summary tối đa 2 câu ngắn; mỗi phần tử trong các danh sách là một ý ngắn, không gộp nhiều ý vào một câu dài.
 Đ
+quy tr[iì]nh|c[aá]c b[uư][oớ]c|b[uư][oớ]c n[aà]o|c[aá]ch d[uù]ng|s[uử] d[uụ]ng h[eệ] th[oố]ng|quy [dđ][iị]nh

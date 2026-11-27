@@ -23,7 +23,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from backend import config, i18n
+from backend import config, i18n, observability
+observability.setup_logging()
 from backend.config import APP_NAME, APP_VERSION
 from backend.accounts import get_session
 from backend.auth import resolve_user, session_cookie_name, legacy_demo_auth_enabled
@@ -54,10 +55,24 @@ app = FastAPI(
     openapi_url="/openapi.json" if os.getenv("CAREERADAPT_ENV", "development").lower() != "production" else None
 )
 
+HEALTH_PATHS = ("/health", "/health/ready")
+
+
 if config.ALLOWED_HOSTS:
     # Production behind a domain: requests for any other Host are refused before they reach a route.
     from starlette.middleware.trustedhost import TrustedHostMiddleware
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
+
+    class _HostCheck(TrustedHostMiddleware):
+        """5.87: the container and proxy health checks call the server by its internal address (127.0.0.1, app:8000),
+        not the public domain. The two health paths answer any Host; they return no user data."""
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] == "http" and scope.get("path") in HEALTH_PATHS and scope.get("method") in ("GET", "HEAD"):
+                await self.app(scope, receive, send)
+                return
+            await super().__call__(scope, receive, send)
+
+    app.add_middleware(_HostCheck, allowed_hosts=config.ALLOWED_HOSTS)
 
 
 API_PREFIXES = ("/auth", "/careers", "/me", "/submissions", "/assessments", "/roadmaps", "/activities", "/admin", "/jds", "/tasks", "/learning-resources", "/micro-tests")
@@ -142,6 +157,25 @@ async def security_middleware(request: Request, call_next):
     return _apply_security_headers(response, api_response=api_path)
 
 
+# Defined last, so it is the outermost middleware: it sees every request and any error the others let through.
+@app.middleware("http")
+async def observability_middleware(request: Request, call_next):
+    """5.87: a request id on every response; an unexpected error is logged with it and answered with a short message."""
+    rid = observability.request_id(request.headers.get("x-request-id"))
+    request.state.request_id = rid
+    try:
+        response = await call_next(request)
+    except Exception as error:  # noqa: BLE001 - the last line of defence; the error is logged with its trace
+        observability.log_unhandled(error, rid, request.method, request.url.path)
+        response = JSONResponse(status_code=500, content={"error": {
+            "code": "INTERNAL_ERROR",
+            "message": f"Hệ thống gặp lỗi ngoài dự kiến. Hãy thử lại; nếu vẫn lỗi, gửi mã {rid} cho nhóm hỗ trợ.",
+            "details": {"request_id": rid}}})
+        response = _apply_security_headers(response, api_response=True)
+    response.headers["X-Request-ID"] = rid
+    return response
+
+
 async def _translated(response):
     body = b"".join([chunk async for chunk in response.body_iterator])
     headers = {key: value for key, value in response.headers.items() if key.lower() != "content-length"}
@@ -218,6 +252,28 @@ app.include_router(auth_router, include_in_schema=False)
 
 
 # 4. Root & Health Check Endpoints
+@app.get("/health/ready", tags=["Health"])
+def readiness_check():
+    """5.87: for uptime monitors and the container health check. 503 when either database cannot be read."""
+    from contextlib import closing
+    from backend.accounts import _connect
+
+    checks = {}
+    try:
+        store.db.one("SELECT 1 AS ok")
+        checks["learning_db"] = "ok"
+    except Exception:  # noqa: BLE001
+        checks["learning_db"] = "error"
+    try:
+        with closing(_connect()) as conn:
+            conn.execute("SELECT 1").fetchone()
+        checks["accounts_db"] = "ok"
+    except Exception:  # noqa: BLE001
+        checks["accounts_db"] = "error"
+    ready = all(value == "ok" for value in checks.values())
+    return JSONResponse(status_code=200 if ready else 503, content={"status": "ready" if ready else "unavailable", "checks": checks, "version": APP_VERSION})
+
+
 @app.get("/health", tags=["Health"])
 def health_check():
     """Service health status check."""
@@ -281,6 +337,13 @@ if FRONTEND_DIR.exists():
     def serve_landing():
         """Public introduction: static text only, no account data and no API calls."""
         page = FileResponse(str(FRONTEND_DIR / "landing.html"), headers=NO_CACHE_HEADERS)
+        page.headers["Content-Security-Policy"] = "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'"
+        return page
+
+    @app.get("/chinh-sach", tags=["Frontend SPA"])
+    def serve_legal():
+        """Terms of use and privacy policy (5.87): static text, linked from sign-up, sign-in and the introduction page."""
+        page = FileResponse(str(FRONTEND_DIR / "legal.html"), headers=NO_CACHE_HEADERS)
         page.headers["Content-Security-Policy"] = "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'"
         return page
 

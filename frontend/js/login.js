@@ -17,6 +17,9 @@
     let csrfToken = "";
     let mode = "login";
     let resetToken = "";
+    let unverifiedEmail = "";
+    const resendRow = document.getElementById("resend-row");
+    const showResend = email => { unverifiedEmail = email || ""; resendRow.hidden = !unverifiedEmail; };
     // Keep the last message as a translation key so it follows a language switch.
     let lastMessage = null;
 
@@ -63,7 +66,7 @@
             credentials: "same-origin",
             cache: "no-store",
             headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-            body: JSON.stringify({ ...payload, ...(endpoint === "register" || endpoint === "password/forgot" ? { preferred_language: i18n.getLang() } : {}) })
+            body: JSON.stringify({ ...payload, ...(["register", "password/forgot", "email/resend"].includes(endpoint) ? { preferred_language: i18n.getLang() } : {}) })
         });
         const data = await response.json().catch(() => ({}));
         if (response.status === 403) csrfToken = "";
@@ -137,8 +140,13 @@
         if (!forms.login.reportValidity()) return;
         const data = new FormData(forms.login);
         withBusy(forms.login, async () => {
-            const result = await post("login", { email: String(data.get("email")).trim(), password: String(data.get("password")) });
-            if (!result.ok) return showServerError(result.data);
+            const email = String(data.get("email")).trim();
+            const result = await post("login", { email, password: String(data.get("password")) });
+            if (!result.ok) {
+                showServerError(result.data);
+                // 5.87: the password was right but the address is not confirmed yet; offer to send the link again.
+                return showResend(result.data?.error?.code === "EMAIL_NOT_VERIFIED" ? email : "");
+            }
             // Apply the account's saved language only if this browser has not chosen one.
             const saved = result.data?.user?.preferred_language;
             if (saved && !i18n.hasStoredChoice()) i18n.setLang(saved, { silent: true });
@@ -148,6 +156,7 @@
 
     forms.register.addEventListener("submit", event => {
         event.preventDefault();
+        if (!document.getElementById("register-terms").checked) return showMessage("login.termsRequired", null, true);
         if (!forms.register.reportValidity() || !forms.register._checklist.isValid()) return showMessage("login.fixFields", null, true);
         const data = new FormData(forms.register);
         const email = String(data.get("email")).trim();
@@ -156,7 +165,8 @@
                 full_name: String(data.get("full_name")).trim(),
                 email,
                 password: String(data.get("password")),
-                confirm_password: String(data.get("confirm_password"))
+                confirm_password: String(data.get("confirm_password")),
+                accept_terms: document.getElementById("register-terms").checked
             });
             if (!result.ok) return showServerError(result.data);
             // No automatic sign-in: the learner confirms the new credentials on the sign-in form.
@@ -166,7 +176,9 @@
             document.getElementById("login-email").value = email;
             document.getElementById("login-password").value = "";
             document.getElementById("login-password").focus();
-            showMessage("login.registered", { email });
+            const verify = result.data?.next === "verify_email";
+            showMessage(verify ? "login.registeredVerify" : "login.registered", { email });
+            showResend(verify ? email : "");
         });
     });
 
@@ -243,8 +255,37 @@
         switchMode("reset");
         return true;
     }
-    window.addEventListener("hashchange", openResetFromHash);
-    if (!openResetFromHash()) renderHeading();
+    document.getElementById("resend-verify").addEventListener("click", event => {
+        const button = event.currentTarget;
+        if (!unverifiedEmail || button.disabled) return;
+        button.disabled = true;
+        post("email/resend", { email: unverifiedEmail })
+            .then(result => (result.ok ? showMessage("login.verifySent", { email: unverifiedEmail }) : showServerError(result.data)))
+            .catch(() => showMessage("login.network", null, true))
+            // A short pause stops repeated clicks from sending a pile of emails.
+            .finally(() => setTimeout(() => { button.disabled = false; }, 30000));
+    });
 
-    refreshCsrfToken().catch(error => showMessage(null, null, true, error.message));
+    // --- Confirmation link: /login#verify=<token> (5.87) ---
+    const csrfReady = refreshCsrfToken();
+    function openVerifyFromHash() {
+        const match = window.location.hash.match(/^#verify=([A-Za-z0-9_-]{20,200})$/);
+        if (!match) return false;
+        history.replaceState(null, "", window.location.pathname);
+        switchMode("login");
+        csrfReady.then(() => post("email/verify", { token: match[1] })).then(result => {
+            if (result.ok) {
+                showResend("");
+                showMessage("login.verified");
+            } else {
+                showServerError(result.data);
+            }
+        }).catch(() => showMessage("login.network", null, true));
+        return true;
+    }
+
+    window.addEventListener("hashchange", () => { openResetFromHash() || openVerifyFromHash(); });
+    if (!openResetFromHash() && !openVerifyFromHash()) renderHeading();
+
+    csrfReady.catch(error => showMessage(null, null, true, error.message));
 })();

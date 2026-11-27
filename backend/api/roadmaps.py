@@ -134,6 +134,28 @@ def generate_roadmap_endpoint(current_user: AuthenticatedUser = Depends(get_curr
     return build_roadmap(current_user.user_id)
 
 
+def estimate_plan(user_id: uuid.UUID, completed_override: Optional[set[str]] = None) -> dict:
+    """Hours the next roadmap needs, from the same planner as ``build_roadmap`` but without storing anything (5.67).
+
+    Lessons already done are left out. Used before the learner picks hours per week and weeks, so the form can say
+    whether the timeline is long enough instead of letting the learner find out after the roadmap is made."""
+    profile = store.get_or_create_profile(user_id)
+    target = resolve_target(profile)
+    evaluation = evaluate_learner(user_id, profile, target)
+    existing = store.roadmaps.get(user_id, {})
+    completed_ids = set(completed_override) if completed_override is not None else {aid for aid, item in existing.get("activity_progress", {}).items() if item.get("status") == "COMPLETED"}
+    plan = plan_items(evaluation, store.activities, store.tasks, list_resources(store.db, approved_only=True), completed_ids, target.get("additional_requirements", []))
+    lessons = [item for item in plan["items"] if item.get("kind", "LEARNING") == "LEARNING" and item["activity_id"] not in completed_ids]
+    by_skill: dict[str, dict] = {}
+    for item in lessons:
+        entry = by_skill.setdefault(item.get("target_skill") or "", {"skill_code": item.get("target_skill") or "", "hours": 0.0, "lessons": 0})
+        entry["hours"] += float(item.get("estimated_hours") or 0)
+        entry["lessons"] += 1
+    skills = sorted(({**entry, "hours": round(entry["hours"], 2)} for entry in by_skill.values()), key=lambda entry: -entry["hours"])
+    return {"total_hours": round(sum(entry["hours"] for entry in skills), 2), "lessons": len(lessons), "skills": skills,
+            "missing_lessons": len([item for item in plan["excluded"] if item.get("kind") == "LEARNING"])}
+
+
 def build_roadmap(user_id: uuid.UUID, completed_override: Optional[set[str]] = None, reason: Optional[str] = None, restart: bool = False) -> dict:
     """Plan and store a roadmap version. The process calls this from its own guarded step.
 

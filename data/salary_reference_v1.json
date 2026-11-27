@@ -9,6 +9,7 @@
     {"label": "5-8 năm kinh nghiệm", "value": 42.5}
   ],
   "overall": {"label": "Mọi mức kinh nghiệm", "value": 40.65},
+  "missing_bands": ["Dưới 1 năm kinh nghiệm", "3-4 năm kinh nghiệm", "Trên 8 năm kinh nghiệm"],
   "missing_note": "Báo cáo không công bố số liệu cho nhóm dưới 1 năm, 3-4 năm và trên 8 năm của vị trí này.",
   "scope_note": "Số liệu thị trường để tham khảo, gộp cả nhóm vị trí phân tích dữ liệu. Đây không phải mức lương gắn với kết quả của bạn và không phải cam kết thu nhập.",
   "source": {

@@ -25,8 +25,10 @@ const OFF_KEY = "careeradapt_ai_moments";
 const SEEN_KEY = "careeradapt_ai_moments_seen";
 const MUTED_KEY = "careeradapt_ai_moments_muted";
 const DWELL_MS = 900; // how long the part must stay on screen before the robot comes
-const STAY_MS = 16000; // how long it waits for the learner before leaving
-const AWAY_MS = 1500; // how long its part may be off screen before it leaves
+// 5.73: long enough to read the words and the questions; when the time is up, or its part scrolls away, the bubble
+// folds into the small "Gợi ý" chip in the corner instead of vanishing, so an unread suggestion can still be opened.
+const STAY_MS = 30000; // how long the open bubble waits for the learner before folding
+const AWAY_MS = 3000; // how long its part may be off screen before the bubble folds
 const LESSON = /^\/plan\/[a-z]+\/roadmap\/lesson\//;
 const heading = target => target.querySelector("h2, h3")?.textContent.trim() || "";
 const skillQuestion = skill => `Kỹ năng “${skill}” của tôi chưa đạt mức JD yêu cầu. Tôi nên học và luyện gì trước để bù?`;
@@ -161,7 +163,8 @@ export function companionRoute(path) {
         if (!entry) { if (entries.some(item => !item.isIntersecting)) clearTimeout(current.dwell); return; }
         clearTimeout(current.dwell);
         current.dwell = setTimeout(() => {
-            if (visit !== current || current.shown || !entry.target.isConnected) return;
+            // 5.68: the robot waits while the beginner's tour is open.
+            if (visit !== current || current.shown || !entry.target.isConnected || document.body.classList.contains("tour-open")) return;
             arrive(current.watched.get(entry.target), entry.target);
         }, DWELL_MS);
     }, { threshold: [0, 0.35, 0.6] });
@@ -229,7 +232,7 @@ function launchFrom(element) {
 
 /* 5.65: the kind of help the bubble offers, shown as a small tag. Plain words, no praise the page cannot back up. */
 const MOODS = { happy: "Gợi ý", encouraging: "Hỗ trợ", proud: "Tổng kết" };
-const MIN_RESUME_MS = 6000; // after the learner reads or hovers, at least this long is left before it goes
+const MIN_RESUME_MS = 12000; // after the learner reads, hovers or comes back to the tab, at least this long is left
 
 function arrive(moment, target) {
     if (!moment || !visit || blocked()) return;
@@ -288,11 +291,12 @@ function arrive(moment, target) {
         clearTimeout(current.timer);
         current.left = Math.max(current.left, MIN_RESUME_MS);
         current.deadline = Date.now() + current.left;
-        current.timer = setTimeout(() => leave(), current.left);
+        current.timer = setTimeout(() => minimize(true), current.left);
         element.classList.remove("is-held");
         drawTimer(true);
     };
     const minimize = on => {
+        if (shown !== current) return;
         hold();
         current.minimized = on;
         element.classList.toggle("is-min", on);
@@ -303,6 +307,13 @@ function arrive(moment, target) {
         current.left = STAY_MS;
         wait();
     };
+    current.fold = () => minimize(true);
+    // The countdown stops while the learner is on another tab or window, so they never come back to a suggestion gone unread.
+    current.onVisibility = () => {
+        if (document.hidden) hold();
+        else if (!element.matches(":hover, :focus-within")) wait();
+    };
+    document.addEventListener("visibilitychange", current.onVisibility);
 
     // In steps: the face in the Assistant button squashes and the robot flies up out of it with a light burst,
     // the bubble unfolds from the robot, then the words are typed out and the questions slide in.
@@ -316,7 +327,7 @@ function arrive(moment, target) {
         typeOut(current, element.querySelector(".ai-moment-text"), text, () => {
             current.said = true;
             element.classList.add("is-said");
-            if (element.matches(":hover, :focus-within")) { element.classList.add("is-held"); drawTimer(false); } else wait();
+            if (element.matches(":hover, :focus-within") || document.hidden) { element.classList.add("is-held"); drawTimer(false); } else wait();
         });
     });
     element.addEventListener("pointerenter", hold);
@@ -387,7 +398,7 @@ function watchPart() {
     if (shown.minimized) return;
     const box = target.getBoundingClientRect();
     const away = box.bottom < 64 || box.top > window.innerHeight - 40;
-    if (away && !shown.away) shown.away = setTimeout(() => leave(), AWAY_MS);
+    if (away && !shown.away) shown.away = setTimeout(() => { if (shown) { shown.away = null; shown.fold(); } }, AWAY_MS);
     if (!away && shown.away) { clearTimeout(shown.away); shown.away = null; }
 }
 
@@ -395,7 +406,8 @@ function watchPart() {
     (at once when the page changes or a question was sent). */
 function leave(now = false) {
     if (!shown) return;
-    const { element, target, timer, away, typer } = shown;
+    const { element, target, timer, away, typer, onVisibility } = shown;
+    if (onVisibility) document.removeEventListener("visibilitychange", onVisibility);
     clearTimeout(timer);
     clearTimeout(away);
     clearTimeout(typer);

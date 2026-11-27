@@ -15,12 +15,18 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 
 # Application Settings
 APP_NAME = "CareerAdapt AI"
-APP_VERSION = "5.65.0"
+APP_VERSION = "5.87.0"
 DEBUG = os.getenv("CAREERADAPT_DEBUG", "False").lower() == "true"
 PORT = int(os.getenv("PORT", "8000"))
 HOST = os.getenv("HOST", "127.0.0.1")
 # Public address used in links sent by email (for example https://careeradapt.example.vn). Required in production.
 PUBLIC_URL = os.getenv("CAREERADAPT_PUBLIC_URL", "").strip().rstrip("/")
+ENVIRONMENT = os.getenv("CAREERADAPT_ENV", "development").strip().lower()
+# 5.87: a new account signs in only after opening the link sent to its email. On by default in production, where mail
+# is configured; off by default in development, where the link is printed to the server console instead.
+REQUIRE_EMAIL_VERIFICATION = os.getenv("CAREERADAPT_REQUIRE_EMAIL_VERIFICATION", "true" if ENVIRONMENT == "production" else "false").strip().lower() == "true"
+# Version of the terms of use and privacy policy a new account accepts (frontend/legal.html). Change it when the text changes.
+TERMS_VERSION = "2026-11-28"
 # Comma-separated host names the server answers to in production (empty = no Host check).
 ALLOWED_HOSTS = [item.strip() for item in os.getenv("CAREERADAPT_ALLOWED_HOSTS", "").split(",") if item.strip()]
 # Reverse proxies allowed to set X-Forwarded-For, so rate limits see the real client address.

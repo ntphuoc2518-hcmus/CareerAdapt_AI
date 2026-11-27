@@ -33,7 +33,7 @@ function reminderCard(item) {
         <div class="rm-card-main">
             <div class="rm-card-top"><span class="rm-pill is-${state.tone}">${state.label}</span><span class="rm-card-time">${icon("clock")}<span>${fmtDateTime(item.scheduled_at)}</span></span></div>
             <strong class="rm-card-title">${esc(reminderTitle(item))}</strong>
-            <p class="rm-card-body">${esc(item.body || "")}</p>
+            ${item.body && item.body !== OVERDUE_NOTE ? `<p class="rm-card-body">${esc(item.body)}</p>` : ""}
             <div class="rm-card-actions"><a class="btn btn-primary btn-sm" href="${action.href}">${action.label}</a>
                 <details class="rm-menu"><summary class="btn btn-secondary btn-sm">${icon("clock")}<span>Nhắc lại sau</span></summary><div class="rm-menu-list" role="menu">${snooze}</div></details>${last}</div>
         </div></li>`;
@@ -59,6 +59,9 @@ function summaryLine(reminders) {
     return `Bạn có ${reminders.unread_count} việc cần xử lý.`;
 }
 
+// The server adds this sentence to every overdue lesson reminder; the inbox shows it once (5.85).
+const OVERDUE_NOTE = "Trễ hạn chỉ là trạng thái kế hoạch, không phải đánh giá năng lực. Bạn có thể cập nhật tiến độ hoặc lập lại lịch.";
+
 function inbox(reminders) {
     const counts = { ALL: reminders.unread_count, ...reminders.counts };
     const shown = reminders.active.filter(item => filter === "ALL" || item.kind === filter);
@@ -68,7 +71,8 @@ function inbox(reminders) {
     const empty = reminders.unread_count
         ? smallEmpty("filter", "Không có nhắc nhở loại này", "Chọn nhóm khác để xem các việc còn lại.")
         : smallEmpty("check", "Bạn đã xử lý hết", "Nhắc nhở mới sẽ hiện ở đây khi bài học sắp đến hạn hoặc đến lịch ôn tập.");
-    const list = shown.length ? `<ul class="rm-cards">${shown.map(reminderCard).join("")}</ul>` : empty;
+    const note = shown.some(item => item.body === OVERDUE_NOTE) ? `<p class="rm-note">${icon("info")}<span>${OVERDUE_NOTE}</span></p>` : "";
+    const list = shown.length ? `${note}<ul class="rm-cards">${shown.map(reminderCard).join("")}</ul>` : empty;
     const snoozed = reminders.snoozed.length ? `<div class="rm-sub"><h3 class="h-ic">${icon("pause")}<span>Đang tạm hoãn</span><span class="badge badge-muted">${reminders.snoozed.length}</span></h3><ul class="rm-rows">${reminders.snoozed.map(snoozedRow).join("")}</ul></div>` : "";
     return `<div class="rm-inbox-head"><h2 class="h-ic">${icon("bell")}<span>Việc cần xử lý</span></h2>${clear}</div><div class="rm-tabs" role="tablist" aria-label="Lọc nhắc nhở">${tabs}</div>${list}${snoozed}`;
 }
@@ -78,7 +82,7 @@ function settingsCard(preferences) {
         const on = Boolean(preferences.enabled_kinds[kind]);
         return `<button type="button" class="rm-switch" role="switch" aria-checked="${on}" data-act="toggle-kind" data-kind="${kind}"><span class="rm-switch-track" aria-hidden="true"></span><span class="rm-switch-label">${KIND_LABELS[kind]}</span></button>`;
     }).join("");
-    return `<section class="card rm-side"><h2 class="h-ic">${icon("filter")}<span>Thiết lập nhắc</span></h2><div class="rm-switches">${rows}</div>
+    return `<section class="card rm-side rm-settings"><h2 class="h-ic">${icon("filter")}<span>Thiết lập nhắc</span></h2><div class="rm-switches">${rows}</div>
         <p class="sub small">Chu kỳ ôn tập mặc định: ${preferences.default_cycle_days} ngày · Múi giờ: ${esc(preferences.timezone)}. Nhắc chỉ hiện trong ứng dụng, không gửi email.</p>
         <a class="btn btn-secondary btn-sm" href="#/profile">Đổi chu kỳ và múi giờ</a></section>`;
 }
@@ -212,9 +216,9 @@ export async function renderProgress() {
             <div class="rm-aside">
                 <section class="card rm-side"><h2 class="h-ic">${icon("calendar")}<span>Lịch ôn tập sắp tới</span></h2>${upcoming}</section>
                 <section class="card rm-side"><h2 class="h-ic">${icon("quiz")}<span>Mini-test</span></h2>${tests}</section>
-                ${settingsCard(reminders.preferences)}
             </div>
         </div>
+        ${settingsCard(reminders.preferences)}
         <div class="rm-more" role="group" aria-label="Xem thêm">
             ${moreButton("log", "clock", "Nhật ký hoạt động", `${log.allTotal} hoạt động`)}
             ${moreButton("skills", "chart", "Thay đổi mức kỹ năng", `${skills.skills.length} kỹ năng`)}

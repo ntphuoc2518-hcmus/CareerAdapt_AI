@@ -1,0 +1,73 @@
+# CareerAdapt AI public deployment (5.87): web server, HTTPS proxy, daily backups. See docs/TRIEN_KHAI.md.
+#
+#   1. Point the domain's DNS at this server; open ports 80 and 443.
+#   2. cp .env.example .env, then fill in at least CAREERADAPT_DOMAIN, CAREERADAPT_PUBLIC_URL,
+#      CAREERADAPT_ALLOWED_HOSTS and the SMTP settings (the server refuses to send links without them).
+#   3. docker compose up -d --build
+#   4. docker compose exec app python -m backend.create_admin   (first administrator)
+#
+# Trying it on one computer without touching .env: CAREERADAPT_ENV_FILE=<another file> CAREERADAPT_DOMAIN=localhost
+# CAREERADAPT_HTTPS_PORT=8443 docker compose up -d --build   (Caddy then uses its own local certificate).
+services:
+  app:
+    build: .
+    image: careeradapt-app:5.87
+    restart: unless-stopped
+    env_file: ${CAREERADAPT_ENV_FILE:-.env}
+    environment:
+      # Fixed for this layout; the rest comes from .env.
+      CAREERADAPT_ENV: production
+      CAREERADAPT_TRUSTED_PROXIES: "*"
+    volumes:
+      - careeradapt-data:/var/lib/careeradapt
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  proxy:
+    image: caddy:2.10
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${CAREERADAPT_HTTP_PORT:-80}:80"
+      - "${CAREERADAPT_HTTPS_PORT:-443}:443"
+    environment:
+      CAREERADAPT_DOMAIN: ${CAREERADAPT_DOMAIN:?Set CAREERADAPT_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  backup:
+    image: careeradapt-app:5.87
+    restart: unless-stopped
+    depends_on:
+      - app
+    env_file: ${CAREERADAPT_ENV_FILE:-.env}
+    # Same image and volume as the server; reads the live databases with SQLite's online backup.
+    command: ["python", "scripts/backup.py", "--every-hours", "24"]
+    # No web server runs here, so the image's /health/ready check does not apply.
+    healthcheck:
+      disable: true
+    volumes:
+      - careeradapt-data:/var/lib/careeradapt
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  careeradapt-data:
+  caddy-data:
+  caddy-config:

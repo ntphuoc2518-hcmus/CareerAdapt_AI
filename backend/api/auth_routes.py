@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from backend.accounts import (
     PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_RULES, account_for_reset_token, RESET_TOKEN_SECONDS, SESSION_SECONDS, authenticate, begin_login_attempt, begin_registration_attempt,
-    begin_reset_request, change_password, clear_login_failures, create_account, create_password_reset,
+    begin_reset_request, begin_verify_request, change_password, create_email_verification, verify_email, VERIFY_TOKEN_SECONDS, clear_login_failures, create_account, create_password_reset,
     create_session, get_account_profile, get_session, password_policy_failures, reset_password,
     revoke_session, update_account_profile,
 )
@@ -28,7 +28,7 @@ from backend.accounts import avatar_version, delete_avatar, get_avatar, set_avat
 from backend.auth import session_cookie_name
 from backend.avatar import MAX_UPLOAD_BYTES as AVATAR_MAX_BYTES, AvatarError, process_avatar
 from backend import config
-from backend.mailer import send_password_reset
+from backend.mailer import send_email_verification, send_password_reset
 
 logger = logging.getLogger("careeradapt.auth")
 
@@ -46,6 +46,17 @@ class Credentials(BaseModel):
 class Registration(Credentials):
     full_name: str = Field(min_length=2, max_length=100)
     confirm_password: Optional[str] = Field(default=None, max_length=256)
+    preferred_language: Literal["vi", "en"] = "vi"
+    # 5.87: the learner ticks "I agree to the terms of use and privacy policy"; without it no account is made.
+    accept_terms: bool = False
+
+
+class EmailToken(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class ResendVerification(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
     preferred_language: Literal["vi", "en"] = "vi"
 
 
@@ -130,6 +141,9 @@ def safe_user(account: dict) -> dict:
             "created_at": _iso(profile.get("created_at")),
             "last_login_at": _iso(profile.get("last_login_at")),
             "password_changed_at": _iso(profile.get("password_changed_at")),
+            "email_verified": profile.get("email_verified_at") is not None,
+            "terms_version": profile.get("terms_version"),
+            "terms_accepted_at": _iso(profile.get("terms_accepted_at")),
         })
     return user
 
@@ -160,8 +174,8 @@ def password_policy() -> dict:
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(body: Registration, request: Request):
-    """Create a learner account. No session is started: the learner signs in next."""
+def register(body: Registration, request: Request, background: BackgroundTasks):
+    """Create a learner account. No session is started: the learner confirms the email (when required) and signs in."""
     ip = request.client.host if request.client else "unknown"
     if not begin_registration_attempt(ip):
         return _error(429, "RATE_LIMITED", "Đã vượt quá số lần tạo tài khoản cho phép. Vui lòng thử lại sau.")
@@ -174,12 +188,50 @@ def register(body: Registration, request: Request):
     problem = _password_error(body.password, body.confirm_password, email, full_name)
     if problem:
         return problem
+    if not body.accept_terms:
+        return _error(422, "TERMS_REQUIRED", "Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư để tạo tài khoản.")
     try:
-        account = create_account(email, full_name, body.password, role="student")
+        account = create_account(email, full_name, body.password, role="student", verified=False, terms_version=config.TERMS_VERSION)
     except sqlite3.IntegrityError:
         return _error(400, "REGISTRATION_FAILED", "Không thể tạo tài khoản với thông tin này.")
     update_account_profile(account["id"], full_name, "", body.preferred_language)
-    return {"user": {"email": account["email"], "full_name": account["full_name"]}, "next": "login"}
+    _send_verification(account["email"], request, background, body.preferred_language)
+    return {"user": {"email": account["email"], "full_name": account["full_name"]},
+            "next": "verify_email" if config.REQUIRE_EMAIL_VERIFICATION else "login"}
+
+
+def _send_verification(email: str, request: Request, background: BackgroundTasks, language: str) -> None:
+    """Issue a confirmation link and mail it after the response. Silent when the account needs none."""
+    issued = create_email_verification(email)
+    if not issued:
+        return
+    token, account = issued
+    base = public_base_url(request)
+    if base is None:
+        logger.error("Email confirmation requested but CAREERADAPT_PUBLIC_URL is not set in production; no email was sent.")
+        return
+    # Like the reset link, the token rides in the fragment so it never reaches server logs or referrers.
+    background.add_task(send_email_verification, account["email"], account["full_name"], f"{base}/login#verify={token}",
+                        account.get("preferred_language") or language)
+
+
+@router.post("/email/verify")
+def confirm_email(body: EmailToken):
+    if not verify_email(body.token):
+        return _error(400, "VERIFY_TOKEN_INVALID", "Liên kết xác nhận email không hợp lệ hoặc đã hết hạn.")
+    return {"ok": True}
+
+
+@router.post("/email/resend")
+def resend_verification(body: ResendVerification, request: Request, background: BackgroundTasks):
+    """Same answer whether or not the address has an unconfirmed account, so it cannot be used to find accounts."""
+    ip = request.client.host if request.client else "unknown"
+    if not begin_verify_request(ip):
+        return _error(429, "RATE_LIMITED", "Bạn đã yêu cầu quá nhiều lần. Vui lòng thử lại sau.")
+    email = body.email.strip().casefold()
+    if re.fullmatch(EMAIL_PATTERN, email):
+        _send_verification(email, request, background, body.preferred_language)
+    return {"ok": True, "expires_in_hours": VERIFY_TOKEN_SECONDS // 3600}
 
 
 @router.post("/login")
@@ -192,6 +244,9 @@ def login(body: Credentials, request: Request, response: Response):
     if account is None:
         return _error(401, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không chính xác.")
     clear_login_failures(email, ip)
+    # Only someone who knows the password learns that the address is still unconfirmed.
+    if config.REQUIRE_EMAIL_VERIFICATION and not account["email_verified"]:
+        return _error(403, "EMAIL_NOT_VERIFIED", "Email chưa được xác nhận. Hãy mở liên kết trong email chúng tôi đã gửi, hoặc gửi lại email xác nhận.")
     token, csrf_token = create_session(account["id"])
     set_session_cookies(response, token, csrf_token)
     return {"user": safe_user(account)}

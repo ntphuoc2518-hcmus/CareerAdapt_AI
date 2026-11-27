@@ -33,3 +33,7 @@ htmlcov/
 .DS_Store
 Thumbs.db
 *.log
+
+# --- 5.87: backups and server logs hold real user data ---
+backups/
+logs/

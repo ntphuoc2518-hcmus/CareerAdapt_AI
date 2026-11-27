@@ -110,7 +110,9 @@ def test_an_unknown_api_path_gets_the_standard_error_envelope():
 # --- Access control sweep: every API route refuses a visitor without a session ---
 
 PUBLIC = {("GET", "/api/v1/auth/csrf"), ("GET", "/api/v1/auth/password-policy"), ("GET", "/api/v1/careers"), ("GET", "/api/v1/careers/data-analyst/profiles"),
-          ("GET", "/api/v1/careers/data-analyst/requirements"), ("GET", "/"), ("GET", "/api"), ("GET", "/app"), ("GET", "/gioi-thieu"), ("GET", "/health"), ("GET", "/index.html"), ("GET", "/login")}
+          ("GET", "/api/v1/careers/data-analyst/requirements"), ("GET", "/"), ("GET", "/api"), ("GET", "/app"), ("GET", "/gioi-thieu"), ("GET", "/health"), ("GET", "/index.html"), ("GET", "/login"),
+          # 5.87: readiness for uptime monitors (no user data) and the terms and privacy page shown before sign-up.
+          ("GET", "/health/ready"), ("GET", "/chinh-sach")}
 
 
 def test_every_route_outside_the_public_list_needs_a_session():

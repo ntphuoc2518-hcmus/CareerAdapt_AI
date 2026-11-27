@@ -19,6 +19,9 @@ admin_router = APIRouter(prefix="/admin", tags=["F19 - Learning Resources Admin"
 LINK_CHECK_INTERVAL_DAYS = 30
 
 
+LEARNER_HIDDEN = {"source_note", "review_note", "reviewed_by"}
+
+
 @router.get("/learning-resources")
 def learner_resources(
     skill_id: Optional[str] = Query(default=None),
@@ -42,6 +45,9 @@ def learner_resources(
         needle = q.casefold()
         items = [item for item in items if needle in f"{item.get('title')} {item.get('provider')} {item.get('learning_outcome')}".casefold()]
     every = list_resources(store.db, approved_only=True)
+    # The source note is the reviewer's working record (how the link was checked, what still needs a look); learners
+    # get the resource itself and its check date only (5.87).
+    items = [{key: value for key, value in item.items() if key not in LEARNER_HIDDEN} for item in items]
     return {
         "items": items, "total": len(items),
         "filters": {"providers": sorted({item["provider"] for item in every}), "languages": sorted({item["language"] for item in every}), "skills": sorted({code for item in every for code in item.get("skill_ids", [])})},

@@ -45,6 +45,14 @@ class FinalEvent(BaseModel):
     detail: str = Field(default="", max_length=200)
 
 
+class NoteBody(BaseModel):
+    body: str = Field(default="", max_length=6000)
+
+
+class MarkBody(BaseModel):
+    done: bool = True
+
+
 class TextBody(BaseModel):
     text: str = Field(default="", max_length=20000)
     base_saved_at: Optional[str] = Field(default=None, max_length=64)
@@ -73,6 +81,18 @@ def get_lesson(activity_id: str, current_user: AuthenticatedUser = Depends(get_c
     if i18n.is_english():
         detail["mistakes"] = [{**item, **{key: i18n.localize(item[key]) for key in MISTAKE_FIELDS if isinstance(item.get(key), str)}} for item in detail["mistakes"]]
     return detail
+
+
+@router.put("/me/journey/lessons/{activity_id}/note")
+def put_note(activity_id: str, body: NoteBody, current_user: AuthenticatedUser = Depends(get_current_user)):
+    """Ghi chú riêng của người học cho một bài học. Không phải bằng chứng năng lực."""
+    return learning_journey.save_note(current_user.user_id, activity_id, body.body)
+
+
+@router.post("/me/journey/lessons/{activity_id}/resources/{resource_id}")
+def put_resource_mark(activity_id: str, resource_id: str, body: MarkBody, current_user: AuthenticatedUser = Depends(get_current_user)):
+    """Đánh dấu một học liệu của bài là đã xem, hoặc bỏ đánh dấu. Chỉ là danh sách việc, không phải bằng chứng."""
+    return {"resource_marks": learning_journey.mark_resource(current_user.user_id, activity_id, resource_id, body.done)}
 
 
 @router.get("/me/study/current")

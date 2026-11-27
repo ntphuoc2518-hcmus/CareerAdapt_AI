@@ -164,6 +164,29 @@ def search_approved_learning_resources(context: ToolContext, query: str = "", sk
     return {"data": {"resources": [{key: resource.get(key) for key in ("resource_id", "title", "provider", "url", "resource_type", "language", "level", "skill_ids", "estimated_minutes", "learning_outcome")} for _, resource in found[:5]]}}
 
 
+def get_career_adapt_process_guide(context: ToolContext) -> dict:
+    """The official steps of the Career Adapt process, and where the current learner is in it (5.69)."""
+    run = career_process.active_run(context.user_id)
+    finished = bool(run) and (run["status"] == "COMPLETED" or run["step"] == "DONE")
+    current = None if not run else ("DONE" if finished else run["step"])
+    index = career_process.STEPS.index(current) if current else -1
+    steps = []
+    for order, code in enumerate(career_process.STEPS, start=1):
+        guide = career_process.STEP_GUIDE[code]
+        state = "DONE" if finished or order - 1 < index else ("CURRENT" if order - 1 == index else "TODO")
+        steps.append({"order": order, "name": career_process.STEP_LABELS[code], "purpose": guide["purpose"], "how": guide["how"], "note": guide["note"], "state": state})
+    if not run:
+        next_action = "Bạn chưa bắt đầu. Vào mục Quy trình Career Adapt và bấm bắt đầu với nghề Data Analyst để làm bước 1 Báo cáo kỹ năng."
+    elif finished:
+        next_action = "Bạn đã hoàn tất quy trình. Hãy mở Kế hoạch Career Adapt để học bài tiếp theo trong lộ trình."
+    else:
+        next_action = f"Bạn đang ở bước {index + 1} {career_process.STEP_LABELS[current]}. Mở mục Quy trình Career Adapt để tiếp tục đúng bước này."
+    data = {"total_steps": len(steps), "steps": steps, "current_step": career_process.STEP_LABELS.get(current) if current else None, "next_action": next_action,
+            "rules": "Các bước làm tuần tự và không quay lại được, để kết quả trung thực. Hệ thống hiện có dữ liệu đầy đủ cho nghề Data Analyst."}
+    labels = {"DONE": "Đã xong", "CURRENT": "Bạn đang ở đây", "TODO": "Chưa tới"}
+    return {"data": data, "card": _card("Quy trình Career Adapt", [(f"{step['order']}. {step['name']}", labels[step["state"]]) for step in steps])}
+
+
 def get_my_career_journey_summary(context: ToolContext) -> dict:
     run = career_process.active_run(context.user_id)
     gap = get_my_skill_gap(context)["data"]

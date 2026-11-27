@@ -25,12 +25,18 @@ MAX_LOGIN_FAILURES_PER_IP = 30
 MAX_SIGNUPS_PER_IP_PER_HOUR = 10
 MAX_RESET_REQUESTS_PER_IP_PER_HOUR = 10
 RESET_TOKEN_SECONDS = 30 * 60
+VERIFY_TOKEN_SECONDS = 24 * 60 * 60
+MAX_VERIFY_REQUESTS_PER_IP_PER_HOUR = 10
 SUPPORTED_LANGUAGES = ("vi", "en")
 PROFILE_COLUMNS = {
     "phone": "TEXT NOT NULL DEFAULT ''",
     "preferred_language": "TEXT NOT NULL DEFAULT 'vi'",
     "last_login_at": "INTEGER",
     "password_changed_at": "INTEGER",
+    # 5.87: when the owner proved the address, and which terms version they accepted.
+    "email_verified_at": "INTEGER",
+    "terms_version": "TEXT",
+    "terms_accepted_at": "INTEGER",
 }
 
 # Rule ids are shared with the browser checklist (frontend/js/password.js).
@@ -124,6 +130,14 @@ def initialize_database() -> None:
                 used_at INTEGER
             );
             CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);
+            CREATE TABLE IF NOT EXISTS email_verifications (
+                token_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                used_at INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS email_verifications_user ON email_verifications(user_id);
             CREATE TABLE IF NOT EXISTS account_avatars (
                 user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
                 image BLOB NOT NULL,
@@ -139,6 +153,9 @@ def initialize_database() -> None:
             for column, ddl in PROFILE_COLUMNS.items():
                 if column not in existing:
                     conn.execute(f"ALTER TABLE accounts ADD COLUMN {column} {ddl}")
+            if "email_verified_at" not in existing:
+                # Accounts made before verification existed keep working: they count as verified since creation.
+                conn.execute("UPDATE accounts SET email_verified_at = created_at WHERE email_verified_at IS NULL")
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -223,13 +240,18 @@ def begin_reset_request(ip: str) -> bool:
             raise
 
 
-def create_account(email: str, full_name: str, password: str, role: str = "student") -> dict[str, Any]:
+def create_account(email: str, full_name: str, password: str, role: str = "student", *, verified: bool = True,
+                   terms_version: str | None = None) -> dict[str, Any]:
+    """Accounts made by an administrator or a script are trusted (``verified``); self sign-up passes False."""
     account_id = str(uuid.uuid4())
     password_hash = PASSWORD_HASH.hash(password)
+    now = int(time.time())
     with closing(_connect()) as conn:
         conn.execute(
-            "INSERT INTO accounts(id, email, full_name, role, password_hash, created_at, password_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (account_id, email.strip().casefold(), full_name.strip(), role, password_hash, int(time.time()), int(time.time())),
+            "INSERT INTO accounts(id, email, full_name, role, password_hash, created_at, password_changed_at, email_verified_at, terms_version, terms_accepted_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (account_id, email.strip().casefold(), full_name.strip(), role, password_hash, now, now, now if verified else None,
+             terms_version, now if terms_version else None),
         )
         return dict(conn.execute("SELECT id, email, full_name, role FROM accounts WHERE id = ?", (account_id,)).fetchone())
 
@@ -244,9 +266,18 @@ def authenticate(email: str, password: str) -> dict[str, Any] | None:
         valid_password = False
     if not row or not valid_password or row["disabled"]:
         return None
-    with closing(_connect()) as conn:
-        conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (int(time.time()), row["id"]))
-    return {"id": row["id"], "email": row["email"], "full_name": row["full_name"], "role": row["role"]}
+    account = {"id": row["id"], "email": row["email"], "full_name": row["full_name"], "role": row["role"],
+               "email_verified": row["email_verified_at"] is not None}
+    if account["email_verified"] or not _verification_required():
+        with closing(_connect()) as conn:
+            conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (int(time.time()), row["id"]))
+    return account
+
+
+def _verification_required() -> bool:
+    from backend import config
+
+    return config.REQUIRE_EMAIL_VERIFICATION
 
 
 def create_session(user_id: str) -> tuple[str, str]:
@@ -287,8 +318,8 @@ def find_account_by_email(email: str) -> dict[str, Any] | None:
 def get_account_profile(user_id: str) -> dict[str, Any] | None:
     with closing(_connect()) as conn:
         row = conn.execute(
-            "SELECT id, email, full_name, role, phone, preferred_language, created_at, last_login_at, password_changed_at "
-            "FROM accounts WHERE id = ?", (user_id,),
+            "SELECT id, email, full_name, role, phone, preferred_language, created_at, last_login_at, password_changed_at, "
+            "email_verified_at, terms_version, terms_accepted_at FROM accounts WHERE id = ?", (user_id,),
         ).fetchone()
     return dict(row) if row else None
 
@@ -401,12 +432,82 @@ def reset_password(token: str, new_password: str) -> bool:
                 return False
             conn.execute("UPDATE password_resets SET used_at = ? WHERE token_hash = ?", (now, _digest(token)))
             _set_password(conn, row["user_id"], new_password)
+            conn.execute("UPDATE accounts SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?", (now, row["user_id"]))
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
             conn.commit()
             return True
         except Exception:
             conn.rollback()
             raise
+
+
+def begin_verify_request(ip: str) -> bool:
+    """Cap "send the confirmation email again" requests per source address (shares the attempts table)."""
+    now = int(time.time())
+    key = _digest("verify-ip:" + (ip or "unknown"))
+    with closing(_connect()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM registration_attempts WHERE key_hash = ? AND created_at >= ?", (key, now - 60 * 60),
+            ).fetchone()[0]
+            if count >= MAX_VERIFY_REQUESTS_PER_IP_PER_HOUR:
+                conn.commit()
+                return False
+            conn.execute("INSERT INTO registration_attempts(key_hash, created_at) VALUES (?, ?)", (key, now))
+            conn.commit()
+            return True
+        except Exception:
+            conn.rollback()
+            raise
+
+
+def create_email_verification(email: str) -> tuple[str, dict[str, Any]] | None:
+    """A single-use confirmation token for an active account that has not confirmed its email yet; None otherwise."""
+    now = int(time.time())
+    with closing(_connect()) as conn:
+        row = conn.execute(
+            "SELECT id, email, full_name, preferred_language, disabled, email_verified_at FROM accounts WHERE email = ? COLLATE NOCASE",
+            (email.strip(),),
+        ).fetchone()
+        if not row or row["disabled"] or row["email_verified_at"] is not None:
+            return None
+        token = secrets.token_urlsafe(32)
+        # Only the newest link works.
+        conn.execute("DELETE FROM email_verifications WHERE user_id = ? OR expires_at <= ?", (row["id"], now))
+        conn.execute(
+            "INSERT INTO email_verifications(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+            (_digest(token), row["id"], now, now + VERIFY_TOKEN_SECONDS),
+        )
+    return token, dict(row)
+
+
+def verify_email(token: str) -> bool:
+    """Consume a confirmation token and mark the address as verified."""
+    now = int(time.time())
+    with closing(_connect()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT user_id FROM email_verifications WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?",
+                (_digest(token), now),
+            ).fetchone()
+            if not row:
+                conn.commit()
+                return False
+            conn.execute("UPDATE email_verifications SET used_at = ? WHERE token_hash = ?", (now, _digest(token)))
+            conn.execute("UPDATE accounts SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?", (now, row["user_id"]))
+            conn.commit()
+            return True
+        except Exception:
+            conn.rollback()
+            raise
+
+
+def accept_terms(user_id: str, version: str) -> None:
+    now = int(time.time())
+    with closing(_connect()) as conn:
+        conn.execute("UPDATE accounts SET terms_version = ?, terms_accepted_at = ? WHERE id = ?", (version, now, user_id))
 
 
 def revoke_session(token: str) -> None:

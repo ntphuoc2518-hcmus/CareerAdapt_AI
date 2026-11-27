@@ -48,8 +48,9 @@ def reply(*args, **kwargs):
 
 # --- Tools ---
 
-def test_the_registry_is_exactly_the_nine_read_only_tools():
-    assert set(tool_registry.TOOLS) == {"get_my_profile", "get_my_current_jd", "get_my_assessment_summary", "get_my_verified_skills", "get_my_skill_gap", "get_my_roadmap", "get_my_learning_progress", "search_approved_learning_resources", "get_my_career_journey_summary"}
+def test_the_registry_is_exactly_the_ten_read_only_tools():
+    # 5.69 added get_career_adapt_process_guide: the system's own description of the process steps, read-only.
+    assert set(tool_registry.TOOLS) == {"get_my_profile", "get_my_current_jd", "get_my_assessment_summary", "get_my_verified_skills", "get_my_skill_gap", "get_my_roadmap", "get_my_learning_progress", "search_approved_learning_resources", "get_my_career_journey_summary", "get_career_adapt_process_guide"}
 
 
 def test_no_tool_accepts_an_account_id_or_sql():

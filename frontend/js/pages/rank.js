@@ -28,6 +28,7 @@ export function basisCard(basis) {
 const BASES = [["current", "Năng lực hiện tại", "route"], ["exam", "Bài kiểm tra đầu vào", "quiz"]];
 const MEDALS = { 1: "is-gold", 2: "is-silver", 3: "is-bronze" };
 let view = { basis: "current", skill: "" };
+let payPeriod = "month";
 
 /* --- 5.51: fewer words. Long explanations moved into tooltips or a closed "Cách xếp hạng"; every control kept. --- */
 function changeChip(change) {
@@ -53,6 +54,34 @@ function heroCard(ranking, levels) {
         <div class="rk2-actions"><button class="btn btn-primary btn-sm" type="button" data-act="share">${icon("link")}<span>Chia sẻ</span></button>
             <label class="check rk2-visible" title="Người khác chỉ thấy tên bạn khi bạn bật lựa chọn này."><input type="checkbox" data-act="visible" ${ranking.visible ? "checked" : ""}><span>Hiện tên tôi</span></label>
             <button class="btn btn-ghost btn-sm rk2-guide" type="button" data-act="guide">${icon("info")}<span>Cách phân bậc</span></button></div></section>`;
+}
+
+/** 5.86: how to move up. Every number comes from the server's ranking: the points to pass the next place, the points
+ *  to reach each Top mark, and the learner's own skills still below the JD level. Nobody ahead is named. */
+function climbCard(ranking) {
+    const climb = ranking.climb;
+    if (!climb) return "";
+    const head = `<div class="rk2-board-head"><h2 class="h-ic">${icon("growth")}<span>Cách lên hạng</span></h2><span class="badge badge-muted" title="Mỗi mức kỹ năng tăng nhờ bài làm hợp lệ cộng 1 vào tổng mức.">1 mức = 1 điểm</span></div>`;
+    if (ranking.basis !== "current") {
+        return `<section class="card rk-climb">${head}<p class="rk2-empty">${icon("info")}<span>Bài đầu vào đã chấm xong nên hạng theo bài này không đổi nữa.</span></p>
+            <button class="btn btn-ghost btn-sm" type="button" data-act="basis" data-basis="current">${icon("route")}<span>Xem theo Năng lực hiện tại</span></button></section>`;
+    }
+    const next = climb.is_first && climb.tied
+        ? `<div class="rk-climb-next"><strong class="rk-climb-num">+${climb.points_needed}</strong><div><strong>mức kỹ năng để đứng hạng 1 một mình</strong>
+            <span><span>Bạn đang đồng hạng 1 với</span> <span>${climb.tied}</span> <span>người khác.</span></span></div></div>`
+        : climb.is_first
+        ? `<div class="rk-climb-next is-first">${icon("trophy")}<div><strong>Bạn đang đứng đầu</strong><span>Giữ hạng bằng cách ôn đều và làm bài đánh giá khi tới hạn.</span></div></div>`
+        : `<div class="rk-climb-next"><strong class="rk-climb-num">+${climb.points_needed}</strong><div><strong><span>mức kỹ năng để lên hạng</span> <span>${climb.next_rank}</span></strong>
+            <span>${climb.reachable ? "Tính theo mức đã xác thực bằng bài làm." : `Bạn chỉ còn có thể tăng ${climb.room} mức, chưa đủ để vượt hạng này.`}</span></div></div>`;
+    const marks = ranking.enough
+        ? `<ul class="rk-climb-marks">${climb.milestones.map(item => `<li class="${item.reached ? "is-reached" : ""}"><span>Top ${item.percent}%</span><strong>${item.reached ? `${icon("check")}<span>Đã đạt</span>` : `+${item.points_needed} mức`}</strong></li>`).join("")}</ul>`
+        : `<p class="rk2-empty">${icon("lock")}<span>Cần từ ${ranking.min_cohort} học viên để tính các mốc Top.</span></p>`;
+    const skills = climb.skills.length
+        ? `<ul class="rk-climb-skills">${climb.skills.map(item => `<li><span class="skill-name">${skillIcon(item.skill_code)}<strong>${esc(skillName(item.skill_code))}</strong></span><span class="rk-climb-levels"><span>Mức</span> <strong>${item.level}</strong> → <strong>${item.target_level}</strong></span></li>`).join("")}</ul>
+            <a class="btn btn-primary btn-sm" href="#/plan/da/roadmap">${icon("route")}<span>Học trong lộ trình</span></a>`
+        : `<p class="rk2-empty">${icon("check")}<span><span>${ranking.skill ? "Kỹ năng này đã đạt mức JD." : "Mọi kỹ năng đã đạt mức JD."}</span> <span>Bạn vẫn lên hạng được khi đạt mức cao hơn trong bài đánh giá.</span></span></p>`;
+    return `<section class="card rk-climb">${head}<div class="rk-climb-body"><div class="stack-sm">${next}${marks}</div>
+        <div class="stack-sm rk-climb-side"><span class="rk-climb-label">Kỹ năng nên nâng</span>${skills}</div></div></section>`;
 }
 
 function controls(ranking) {
@@ -101,9 +130,13 @@ function distributionCard(ranking, levels) {
 
 export function salaryCard(salary) {
     if (!salary) return `<section class="card">${emptyView("Chưa có số liệu lương", "Lương tham khảo chỉ hiện khi có số liệu kèm nguồn công khai.")}</section>`;
+    // 5.86: a yearly view multiplies the monthly figure by 12; bonuses are not in the source, so they are not added.
+    const monthly = /\/tháng$/.test(salary.unit || "");
+    const factor = monthly && payPeriod === "year" ? 12 : 1;
+    const unit = factor === 12 ? "triệu đồng/năm" : salary.unit;
     const max = Math.max(...salary.bands.map(item => item.value), salary.overall?.value || 0);
     const source = salary.source;
-    const number = value => value.toLocaleString("vi-VN");
+    const number = value => (Math.round(value * factor * 10) / 10).toLocaleString("vi-VN");
     // Bars and the overall line share one pixel scale, so the line sits exactly at its value.
     const PLOT = 170;
     const px = value => Math.round((value / max) * PLOT);
@@ -112,12 +145,16 @@ export function salaryCard(salary) {
     const notes = [salary.missing_note, salary.scope_note].filter(Boolean).map(esc).join(" ");
     const tiles = [
         salary.growth_percent ? `<div class="rk2-pay-tile is-growth">${icon("growth")}<div><strong>+${salary.growth_percent}%</strong><span><span>${esc(salary.bands[0].label)}</span> → <span>${esc(salary.bands[salary.bands.length - 1].label)}</span></span></div></div>` : "",
-        salary.overall ? `<div class="rk2-pay-tile">${icon("chart")}<div><strong>${number(salary.overall.value)}</strong><span>${esc(salary.overall.label)} · ${esc(salary.unit)}</span></div></div>` : "",
+        salary.overall ? `<div class="rk2-pay-tile">${icon("chart")}<div><strong>${number(salary.overall.value)}</strong><span>${esc(salary.overall.label)} · ${esc(unit)}</span></div></div>` : "",
         source.sample_size ? `<div class="rk2-pay-tile">${icon("user")}<div><strong>${source.sample_size.toLocaleString("vi-VN")}</strong><span>người trả lời khảo sát</span></div></div>` : "",
     ].join("");
-    return `<section class="card pay-card rk2-pay"><div class="rk2-board-head"><h2>Lương tham khảo</h2><span class="badge badge-muted" title="${esc(salary.role_label)}">${esc(salary.statistic)} · ${esc(salary.unit)}</span></div>
+    const period = monthly ? `<div class="seg rk-seg rk2-pay-period" role="radiogroup" aria-label="Kỳ lương">${[["month", "Tháng"], ["year", "Năm"]].map(([id, label]) => `<button type="button" class="seg-option ${payPeriod === id ? "is-active" : ""}" aria-pressed="${payPeriod === id}" data-act="pay-period" data-period="${id}"><span>${label}</span></button>`).join("")}</div>` : "";
+    const missing = (salary.missing_bands || []).length
+        ? `<p class="rk2-pay-missing"><span class="rk2-pay-missing-label">${icon("info")}<span>Báo cáo chưa công bố:</span></span>${salary.missing_bands.map(label => `<span class="rk2-pay-gap">${esc(label)}</span>`).join("")}</p>` : "";
+    return `<section class="card pay-card rk2-pay"><div class="rk2-board-head"><h2>Lương tham khảo</h2><div class="rk2-pay-head"><span class="badge badge-muted" title="${esc(salary.role_label)}">${esc(salary.statistic)} · ${esc(unit)}</span>${period}</div></div>
+        ${factor === 12 ? `<p class="rk2-pay-yearly">${icon("info")}<span>Lương năm = lương tháng × 12, chưa gồm thưởng và phụ cấp.</span></p>` : ""}
         <div class="rk2-pay-body"><div class="rk2-pay-chart"><div class="pay-chart"><ul class="pay-cols">${columns}</ul>${overall}</div>
-                ${salary.overall ? `<p class="rk2-pay-legend"><i></i><span>${esc(salary.overall.label)}: ${number(salary.overall.value)}</span></p>` : ""}</div>
+                ${salary.overall ? `<p class="rk2-pay-legend"><i></i><span>${esc(salary.overall.label)}: ${number(salary.overall.value)}</span></p>` : ""}${missing}</div>
             <div class="rk2-pay-tiles">${tiles}</div></div>
         <div class="rk2-pay-foot"><p class="rk2-source">${icon("file")}<a href="${esc(safeUrl(source.url))}" target="_blank" rel="noopener noreferrer">${esc(source.label)}</a></p>
             <details class="rk2-rule"><summary>${icon("info")}<span>Về số liệu</span></summary><p>${notes}</p><p class="rk2-facts"><span>${esc(salary.role_label)}</span>${source.survey_period ? `<span>Khảo sát ${esc(source.survey_period)}</span>` : ""}${source.sample_size ? `<span>${source.sample_size.toLocaleString("vi-VN")} người trả lời</span>` : ""}<span>Kiểm tra ngày ${fmtDate(source.checked_at)}</span></p></details></div></section>`;
@@ -138,13 +175,17 @@ export async function renderRank() {
     // 5.56: with too few learners the comparison is one line inside the board instead of a near-empty card.
     const side = [ranking.cohort.length ? cohortCard(ranking) : "", distributionCard(ranking, levels)].filter(Boolean);
     const note = ranking.cohort.length ? "" : `<p class="rk2-empty">${icon("lock")}<span>So với nhóm: cần từ ${ranking.min_cohort} học viên để so sánh, để không ai bị nhận ra.</span></p>`;
-    setView(`<div class="stack rk">${heroCard(ranking, levels)}${boardCard(ranking, levels, note)}
+    setView(`<div class="stack rk">${heroCard(ranking, levels)}${climbCard(ranking)}${boardCard(ranking, levels, note)}
         ${side.length ? `<div class="rk2-row ${side.length === 1 ? "is-single" : ""}">${side.join("")}</div>` : ""}
         ${salaryCard(salary)}</div>`);
     document.querySelector("[data-skill-filter]")?.addEventListener("change", event => { view = { ...view, skill: event.target.value }; renderRank(); });
     register({
         actions: {
             guide: () => openLevelGuide(levels),
+            "pay-period": element => {
+                payPeriod = element.dataset.period;
+                document.querySelector(".rk2-pay")?.replaceWith(Object.assign(document.createElement("div"), { innerHTML: salaryCard(salary) }).firstElementChild);
+            },
             basis: element => { view = { ...view, basis: element.dataset.basis }; withBusy(element, renderRank); },
             share: async () => {
                 if (!ranking.me) return;

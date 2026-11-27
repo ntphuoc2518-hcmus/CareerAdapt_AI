@@ -115,3 +115,17 @@ body.landing { margin: 0; background: var(--ld-bg); color: var(--ld-text); font-
 @media (pointer: coarse) { .theme-toggle { width: 44px; height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .theme-toggle svg { transition: none; } }
 .theme-toggle { --sw-line: var(--ld-line); --sw-bg: var(--ld-surface); --sw-active: var(--ld-brand); --sw-focus: var(--ld-brand); }
+
+/* 5.87: terms and privacy page. */
+.legal-doc { max-width: 820px; margin: 0 auto; padding: clamp(24px, 5vw, 48px) clamp(16px, 5vw, 32px) 56px; }
+.legal-doc h1 { margin: 6px 0 16px; color: var(--ld-ink); font-size: clamp(26px, 4vw, 36px); line-height: 1.2; }
+.legal-doc h2 { margin: 40px 0 8px; padding-top: 8px; border-top: 1px solid var(--ld-line); color: var(--ld-ink); font-size: 24px; scroll-margin-top: 80px; }
+.legal-doc section { scroll-margin-top: 80px; }
+.legal-doc h3 { margin: 22px 0 6px; color: var(--ld-ink); font-size: 17px; }
+.legal-doc p, .legal-doc li { color: var(--ld-text); }
+.legal-doc ul { padding-left: 22px; }
+.legal-doc li + li { margin-top: 4px; }
+.legal-meta { margin: 0; color: var(--ld-muted); font-size: 14px; }
+.legal-toc { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.legal-toc a, .ld-foot a { color: inherit; font-weight: 600; }
+.legal-contact { font-style: italic; }

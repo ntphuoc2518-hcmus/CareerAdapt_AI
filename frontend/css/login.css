@@ -297,3 +297,10 @@ ul { list-style: none; }
 }
 /* Edge/IE draw their own reveal and clear buttons; the page has its own eye button. */
 .login-input-wrap input::-ms-reveal, .login-input-wrap input::-ms-clear { display: none; }
+
+/* 5.87: consent on sign-up and "send the confirmation email again". */
+.login-consent { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 14px; color: var(--lp-muted); font-size: var(--fs-sm); line-height: 1.5; cursor: pointer; }
+.login-consent input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--lp-brand); }
+.login-consent a { color: var(--lp-brand); font-weight: var(--fw-semibold); }
+.login-resend { margin: -8px 0 16px; }
+.login-panel-footer a { color: inherit; white-space: nowrap; }

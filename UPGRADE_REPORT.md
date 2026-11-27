@@ -2273,3 +2273,739 @@ Yêu cầu: nâng cấp "chế độ bong bóng AI xuất hiện" cả về ch�
   - **Console:** không có lỗi.
 - **Kiểm thử giao diện mới:** `test_the_ai_bubble_types_waits_folds_and_hides_one_suggestion`.
 - **Toàn bộ bộ test:** **1320 passed, 11 skipped. Các test bị bỏ qua gồm 10 test gọi Gemini thật (mặc định không chạy) và 1 test hộp cát Docker, vì Docker không chạy trên máy lúc kiểm thử. Test giao diện mới đạt**.
+
+## Bổ sung 23/11/2026 · Phiên bản 5.66.0: Sửa lỗi từ lượt thử của người dùng
+
+**1. Tải tệp quá lớn hoặc sai định dạng, không xóa được tệp đã chọn** (`frontend/js/pages/target.js` `wireDropzone`, dùng ở bước Báo cáo kỹ năng và Nhập JD).
+- Trước: chọn tệp 3 MB vẫn được giữ trong khung (hiện tên tệp), chỉ báo lỗi sau khi bấm Phân tích; không có cách bỏ tệp đã chọn, nên ô "Hoặc nhập trực tiếp" bị tệp lấn át.
+- Nay: tệp vượt giới hạn (2 MB ở Báo cáo kỹ năng, 5 MB ở Nhập JD, đúng như máy chủ kiểm tra) hoặc sai định dạng bị từ chối ngay khi chọn hay kéo thả, khung hiện lý do bằng chữ đỏ. Tệp hợp lệ hiện thành thẻ tên tệp kèm dung lượng và nút **Xóa tệp** (bấm không mở lại hộp chọn tệp). Máy chủ vẫn kiểm tra lại như cũ.
+
+**2. Python ghi "chỉ biết code cơ bản" bị coi là "Không khai báo"** (`backend/engine/skill_report.py`).
+- Trước: kỹ năng chỉ được coi là khai báo khi đạt mức từ 1; mức 0 bị bỏ, nên ô chọn hiện "Không khai báo". Đồng thời chỉ cần chữ "python" là gợi ý mức 1 ("Đọc tệp CSV và lọc dữ liệu bằng Pandas"), quá cao với lập trình cơ bản.
+- Nay: kỹ năng được nhắc đến trong văn bản luôn được khai báo; không đủ dấu hiệu thì gợi ý mức 0 "Chưa biết". "python" đơn lẻ là lập trình chung; mức 1 cần ngữ cảnh dữ liệu (pandas, CSV, dataframe, hoặc "python" cùng câu với dữ liệu/phân tích/Excel). Câu của người dùng nay cho: SQL mức 1 "Biết code cơ bản", Python mức 0 "Chưa biết: Chưa từng dùng Python cho dữ liệu". Người học vẫn sửa được trước khi xác nhận; mức tự khai không bao giờ là mức đã xác thực.
+
+**3. Lộ trình không nói học ở đâu** (`backend/learning_journey.py`, `frontend/js/pages/roadmap.js`).
+- Trước: học liệu đã duyệt của từng bài chỉ có ở tab "Học liệu" trong trang bài học; thẻ Bài học tiếp theo và danh sách tuần chỉ ghi tên bài.
+- Nay: mỗi bài trong lộ trình mang theo 2 học liệu đã duyệt đầu tiên (còn truy cập được) và tổng số học liệu. Thẻ **Bài học tiếp theo** và mỗi dòng bài trong trang tuần hiện dòng **Học ở đâu:** với liên kết tới học liệu (mở tab mới) và "+n học liệu" dẫn tới tab Học liệu của bài (`?tab=resources`). Tab Tổng quan của bài học mở đầu bằng thẻ **Học ở đâu** liệt kê tối đa 3 học liệu; bài chưa có học liệu duyệt thì nói rõ và gợi ý mục Học liệu hoặc Trợ lý. Không tạo học liệu mới: chỉ dùng học liệu đã gắn và đã duyệt.
+
+**Kiểm chứng:**
+- Toàn bộ bộ test: 1324 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker); test mới `tests/test_v566_fixes.py` (4 test).
+- Edge thật trên bản sao dữ liệu: tài khoản mới vào bước Báo cáo kỹ năng; tệp PDF 3 MB bị từ chối với thông báo trong khung và ô tệp được làm trống; tệp PNG bị từ chối vì sai định dạng; tệp TXT hiện thẻ "cv_small.txt 1 KB", bấm Xóa tệp thì bỏ tệp mà không mở hộp chọn; phân tích đúng câu trong ảnh người dùng cho Python "Chưa biết: Chưa từng dùng Python cho dữ liệu." và SQL "Biết code cơ bản", cả khi lấy từ tệp TXT. Lộ trình: Bài học tiếp theo SQL hiện "Học ở đâu: SQLBolt: Lesson 1 – SELECT queries 101, SQLBolt: Queries with aggregates, +1 học liệu"; cả 2 dòng bài của tuần 1 có dòng Học ở đâu; `?tab=resources` mở đúng tab Học liệu; tiếng Anh hiện "Where to learn"; không lỗi console.
+- Một lỗi tự phát hiện khi chạy test: cỡ chữ lẻ nửa pixel trong CSS mới vi phạm quy định của hệ thống thiết kế (5.57), đã làm tròn.
+
+## Bổ sung 23/11/2026 · Phiên bản 5.67.0: Khai báo kỹ năng, khai báo JD và quy trình Career Adapt hữu ích hơn
+
+Mục tiêu: người học khai báo chính xác hơn, thấy trước mỗi lựa chọn dẫn tới đâu, và hiểu kết quả của mình. Không thêm dữ liệu giả, không đổi cách chấm: mức tự khai vẫn chỉ để tham khảo, mức đã xác thực vẫn chỉ đến từ bài kiểm tra.
+
+**1. Khai báo kỹ năng** (`frontend/js/pages/flow.js` `skillsPick`, `backend/api/skill_report.py`).
+- Mỗi kỹ năng có thêm câu hỏi **Bạn đã dùng kỹ năng này ở đâu?** (Chưa dùng / Trên lớp, tự học / Đồ án, bài tập lớn / Dự án thật, thực tập). Máy chủ nhận trường tùy chọn `source` (chỉ 4 giá trị trên, sai thì 422) và lưu thành `evidence_source` cạnh mức tự khai; nguồn cũng được ghi vào phần mô tả. Đây không phải bằng chứng và không ảnh hưởng điểm.
+- Gợi ý ngay tại chỗ khi mức và nguồn không khớp (ví dụ chọn mức 2 nhưng chỉ học trên lớp, chọn mức từ 1 nhưng chưa dùng, hoặc mức 0 dù đã dùng trong dự án). Gợi ý không chặn lựa chọn.
+- Thanh tóm tắt dính đáy trang: số kỹ năng đã chọn (x/6) và mức từng kỹ năng; nút **Bỏ chọn** cho từng kỹ năng; nhãn mức đã chọn hiện ở đầu thẻ. Hộp xác nhận nói rõ còn bao nhiêu kỹ năng chưa khai (cả ở cách nhập CV).
+
+**2. Khai báo JD** (`frontend/js/pages/target.js`).
+- Mỗi thẻ JD trong thư viện có dòng **So với mức bạn tự khai**: số yêu cầu đã đạt, thanh mức đáp ứng và từng kỹ năng dạng "mức khai/mức JD" (xanh: đạt, vàng: thiếu, xám: chưa khai). Thêm lựa chọn sắp xếp **Gần mức bạn khai nhất**.
+- Trang chi tiết JD (trong quy trình) có bảng **So với kỹ năng bạn khai**: mức JD yêu cầu, mức bạn khai, thiếu bao nhiêu mức, và đáp ứng ước tính. Trang ghi rõ mức tự khai chưa được xác thực.
+- Phép so sánh dùng đúng mức và trọng số đã duyệt của JD; không đổi gì ở máy chủ.
+
+**3. Xem trước bài kiểm tra** (`GET /api/v1/career-process/exam/preview`, `backend/exam_service.py` `preview`).
+- Trước khi bấm Bắt đầu, người học thấy bài kiểm tra gồm những kỹ năng nào, loại bài (SQL, Python hay văn bản), độ khó (theo mức JD), mức đã khai, số phút và tỷ trọng điểm của từng bài, cùng tổng thời gian.
+- Chỉ gửi các thông tin trên: không có đề, chủ đề, dữ liệu hay đáp án. Đề vẫn được rút khi bấm Bắt đầu; độ khó và thứ tự khớp với bản xem trước (có test). Chỉ gọi được ở bước Bài kiểm tra.
+
+**4. Kết quả: bạn tự đánh giá có sát không** (`resultStep`).
+- Thẻ mới so mức tự khai với mức bài kiểm tra đã xác thực cho từng kỹ năng (Khai đúng / Khai cao hơn / Khai thấp hơn / Chưa khai) và số kỹ năng khớp. Lấy từ `/me/gap` (mức đã xác thực do máy chủ tính), giao diện không tự quyết định gì.
+
+**5. Lộ trình: đủ thời gian không** (`GET /api/v1/career-process/roadmap/estimate`, `backend/api/roadmaps.py` `estimate_plan`).
+- Trước khi tạo lộ trình, máy chủ tính số giờ và số bài học cần bằng **cùng bộ lập lộ trình** (không lưu gì). Bước Lộ trình hiện "Cần khoảng X giờ học (n bài). Với Y giờ mỗi tuần, cần khoảng Z tuần", cập nhật khi gõ; nếu thời hạn không đủ thì cảnh báo và gợi ý số giờ mỗi tuần cần có. Danh sách **Cần học những gì** liệt kê giờ và số bài theo kỹ năng. Khi đổi JD mục tiêu, các bài đã đạt được trừ ra như lúc lập lộ trình.
+
+**Kiểm chứng:**
+- Test mới `tests/test_v567_process.py` (3 test): nguồn được lưu và kiểm tra giá trị, tự khai không thành bằng chứng; bản xem trước không chứa đề/chủ đề/dữ liệu, độ khó theo mức JD, khớp kỹ năng, độ khó và thời lượng của đề thật khi bắt đầu, bị từ chối khi chưa có quy trình; số bài ước tính bằng số bài lộ trình thật xếp (đã xếp và chưa xếp kịp), bị từ chối sai bước.
+- Toàn bộ bộ test: 1326 passed, 1 failed, 11 skipped (10 cần Gemini thật, 1 cần Docker). Test hỏng là quy định hệ thống thiết kế (5.57): thanh tóm tắt dùng z-index số thay vì biến lớp; đã đổi sang var(--z-dropdown), chạy lại test thiết kế, i18n và 5.67 đều đạt (48 passed).
+- Edge thật trên bản sao dữ liệu, tài khoản mới đi hết 6 bước: chọn SQL mức 2 + "Trên lớp, tự học" hiện gợi ý, đổi sang "Đồ án" thì gợi ý tắt; Bỏ chọn hoạt động; thanh tóm tắt "3/6"; hộp xác nhận "Bạn đã khai 3 kỹ năng, còn 3 kỹ năng chưa khai"; máy chủ lưu SQL mức 2 nguồn PROJECT kèm ghi chú. Thư viện: 6/6 thẻ có dòng so sánh, sắp xếp theo mức gần nhất cho 48%, 46%, 40%, 34%, 33%, 27%. Trang JD hiện bảng so sánh (đáp ứng ước tính 48%). Bài kiểm tra: thẻ xem trước 5 bài, khoảng 46 phút, khớp đề thật. Kết quả: thẻ "Bạn tự đánh giá có sát không?" (khớp 1/3). Lộ trình: "Cần khoảng 16 giờ học (5 bài)..."; nhập 1 giờ × 2 tuần thì cảnh báo và gợi ý khoảng 8 giờ mỗi tuần; con số khớp API ước tính; tạo lộ trình xong bước DONE. Tiếng Anh hiện đúng; bề rộng điện thoại 390 px không cuộn ngang; không lỗi console.
+
+## Bổ sung 23/11/2026 · Phiên bản 5.68.0: Hướng dẫn tương tác cho người mới
+
+**Hướng dẫn sử dụng dạng tour** (`frontend/js/tour.js`, CSS khối "5.68: beginner's tour", nối vào `frontend/js/main.js`).
+- 9 bước trên chính màn hình thật: mỗi bước làm tối trang, chiếu sáng một phần (Quy trình Career Adapt, Kế hoạch, Học liệu và Kiểm tra kiến thức, chuông Nhắc nhở, ngôn ngữ và giao diện, nút Trợ lý, Hồ sơ) và đặt thẻ giải thích có mũi chỉ cạnh phần đó. Vùng sáng và thẻ trượt mượt giữa các bước; bước đầu có sơ đồ 4 việc chính.
+- Cá nhân hóa theo dữ liệu thật từ `/career-process/state`: sơ đồ 6 bước tô các bước đã xong và bước đang làm; bước cuối dẫn tới việc tiếp theo thật sự (Bắt đầu Quy trình / Tiếp tục bước đang dở / Mở Kế hoạch). Không có số liệu dựng sẵn.
+- Tự mở một lần cho tài khoản mới (đang ở Bảng điều khiển, chưa bắt đầu quy trình, không phải quản trị viên). Người đã dùng hệ thống không bị làm phiền khi đăng nhập ở trình duyệt mới. Mở lại bất cứ lúc nào bằng nút chữ i ở đầu trang. "Đã xem" chỉ lưu trong trình duyệt (localStorage), không phải dữ liệu tiến độ.
+- Bàn phím: → hoặc Enter để tiếp, ← để quay lại, Esc để đóng; tiêu điểm nằm trong thẻ và trở về nút mở khi đóng. Có vai trò hộp thoại cho trình đọc màn hình. Tắt hiệu ứng khi người dùng chọn giảm chuyển động. Robot AI tạm không xuất hiện trong lúc tour mở; tour tự đóng khi chuyển trang.
+- Điện thoại: thẻ chiếm bề ngang màn hình, đặt trên hoặc dưới phần được chiếu sáng; các mục của thanh bên (nằm trong menu trên điện thoại) chiếu sáng nút ☰ kèm ghi chú.
+- Đủ bản dịch tiếng Anh.
+- Sửa kèm: số phiên bản ở chân thanh bên (`data-build`) còn ghi 5.66.0 vì bản 5.67 bỏ sót, nay đúng 5.68.0.
+
+**Kiểm chứng:**
+- Test mới `tests/test_v568_tour.py` (3 test): mọi phần tour chiếu sáng đều có trên trang; tour được nối vào ứng dụng và chỉ tự mở cho người chưa bắt đầu quy trình; sơ đồ và bước cuối lấy từ trạng thái máy chủ.
+- Toàn bộ bộ test: 1329 passed, 1 failed, 11 skipped (10 cần Gemini thật, 1 cần Docker). Test hỏng là test giao diện mở nút Trợ lý khi tour đang che trang: đúng hành vi mới vì tài khoản test là người mới. Bước đăng ký trong tests/test_ui_e2e.py nay kiểm tra tour tự mở, bấm Bỏ qua, tải lại không mở nữa, rồi các test sau dùng lại trạng thái đó; chạy lại cả tệp test giao diện: 47 passed.
+- Edge thật trên bản sao dữ liệu: tài khoản mới đăng nhập thì tour tự mở, tiêu điểm ở nút trong thẻ; đi đủ 9 bước, 7 bước chiếu sáng đúng phần tử và thẻ luôn nằm trọn trong cửa sổ (1440×900 và 390×844); bước cuối "Bắt đầu Quy trình Career Adapt" dẫn tới `#/process` và đóng tour; ← quay lại, Esc đóng; tải lại trang không tự mở nữa; nút chữ i mở lại; tiếng Anh và giao diện tối hiển thị đúng; điện thoại không cuộn ngang. Tài khoản đã hoàn tất quy trình: không tự mở, sơ đồ tô cả 6 bước, bước cuối "Mở Kế hoạch Career Adapt". Không lỗi console.
+
+## Bổ sung 23/11/2026 · Phiên bản 5.69.0: Trợ lý trả lời đầy đủ về Quy trình Career Adapt
+
+**Lỗi người dùng báo:** hỏi "Quy trình Career Adapt gồm những bước nào và mỗi bước để làm gì?", Trợ lý chỉ chào và hiện thẻ số liệu (Bước hiện tại, Coverage, Readiness), không nói gì về các bước.
+
+**Nguyên nhân:**
+- Trợ lý chỉ được trả lời kiến thức từ tài liệu đã duyệt, và quy tắc 3 của chỉ dẫn xếp "quy trình" vào nhóm đó. Khi không truy xuất được đoạn tài liệu phù hợp, mô hình không được dùng hiểu biết riêng nên chỉ gọi công cụ tóm tắt hành trình rồi chào.
+- Tài liệu "Hướng dẫn Career Adapt" (`data/knowledge/huong_dan_career_adapt.md`) còn một câu đã lỗi thời và tự mâu thuẫn: mục Bài kiểm tra ghi độ khó theo mức tự khai, trong khi hệ thống (`tier_for_target` trong `backend/engine/exam_grader.py`) và chính mục sau của tài liệu ghi theo mức JD.
+
+**Sửa:**
+1. Mô tả chính thức từng bước (`STEP_GUIDE` trong `backend/career_process.py`): mục đích, cách làm, quy định, đúng như màn hình đang làm.
+2. Công cụ chỉ đọc mới `get_career_adapt_process_guide` (`backend/ai_service/career_context.py`, đăng ký trong `tool_registry.py`): trả 6 bước, bước hiện tại của chính người hỏi, việc nên làm tiếp và thẻ "Quy trình Career Adapt" (Đã xong / Bạn đang ở đây / Chưa tới). Danh sách công cụ được phép nay là 10 (test danh sách công cụ cập nhật theo).
+3. Chỉ dẫn Trợ lý `ASSISTANT-1.3`: câu hỏi về quy trình, các bước, cách dùng hệ thống hay quy định bài kiểm tra phải gọi công cụ trên và trả lời đầy đủ (liệt kê mọi bước, mục đích, việc làm, quy định, rồi **Bước tiếp theo của bạn**); câu hỏi cụ thể thì trả lời thẳng, không mở đầu bằng lời chào.
+4. Kiểm tra đầu ra: ngoặc vuông nhắc tên công cụ nội bộ (ví dụ "[Bước 1 trong get_career_adapt_process_guide]") và chú thích số không trỏ tới nguồn nào ("[1]", "[2, 3]") bị bỏ trước khi hiện cho người học; mã nguồn thật [S1] giữ nguyên. Cả hai lỗi này đều thấy khi thử với Gemini thật.
+5. Khi không có AI: câu hỏi về quy trình vẫn nhận đủ 6 bước và bước tiếp theo từ cùng mô tả chính thức.
+6. Sửa câu lỗi thời trong tài liệu hướng dẫn (độ khó theo mức JD, có xem trước bài). Vì nội dung đổi, tài liệu thành phiên bản mới ở trạng thái **chờ duyệt**: quản trị viên cần duyệt lại trong mục Quản trị nội dung thì Trợ lý mới trích dẫn nó; câu hỏi về quy trình không phụ thuộc vào tài liệu này nữa.
+- Bản dịch tiếng Anh cho mọi chuỗi mới.
+
+**Kiểm chứng:**
+- Test mới `tests/test_v569_assistant_process.py` (5 test): công cụ phủ đủ 6 bước và theo đúng vị trí người học; mô hình nhận chỉ dẫn và dữ liệu; không có AI vẫn liệt kê đủ bước; tên công cụ và chú thích số bị bỏ, [S1] giữ.
+- Toàn bộ bộ test: 1335 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+- Gemini thật trên bản sao dữ liệu, đúng câu hỏi trong ảnh: tài khoản mới nhận câu trả lời liệt kê 6 bước kèm mục đích và cách làm, quy định quan trọng, "Bước tiếp theo của bạn: Bạn chưa bắt đầu..." và thẻ 6 bước "Chưa tới"; tài khoản đã hoàn tất nhận đủ 6 bước kèm quy định từng bước, bước tiếp theo "mở Kế hoạch Career Adapt" và thẻ 6 bước "Đã xong". Lần thử thứ hai và thứ ba (sau khi thêm bộ lọc) không còn tên công cụ hay chú thích số. Không lỗi console.
+
+## Bổ sung 24/11/2026 · Phiên bản 5.70.0: Kiểm thử lại và nâng cấp Lộ trình học tập
+
+**Kiểm thử toàn bộ trên Edge thật (bản sao dữ liệu):**
+- Một tài khoản mới đi hết quy trình rồi dùng mọi phần của lộ trình:
+  - Trang chưa có lộ trình.
+  - Tổng quan, tuần, 5 tab bài học.
+  - Đồng hồ học: chọn lịch ôn, chạy, tạm dừng, tiếp tục, kết thúc.
+  - Bài thực hành.
+  - Bài kiểm tra hoàn thành (nộp bỏ trống thì không chấm và báo rõ).
+  - Cập nhật lộ trình.
+  - Bài đánh giá tổng hợp (đang khóa).
+  - Các tab Tổng quan, Nhắc nhở, Khoảng cách của Kế hoạch.
+  - Bề rộng điện thoại và giao diện tiếng Anh.
+- Tài khoản bản sao (đang trễ lịch 16 ngày) hiện đúng cảnh báo chậm lịch, nút "Dời lịch từ hôm nay" và nhắc nhở quá hạn.
+
+**Lỗi tìm thấy và đã sửa:**
+1. Bấm "Kiểm tra bài làm" khi ô thực hành còn trống: máy chủ trả 422, trình duyệt ghi lỗi, khung kết quả không hiện gì. Nay giao diện báo "Hãy viết bài làm trước khi bấm Kiểm tra bài làm." và không gửi yêu cầu; máy chủ vẫn từ chối bài trống như cũ.
+2. Hàng tab của trang bài học bị xuống dòng (tab "Tiến độ và ôn tập" rơi xuống hàng hai). Nay tab nằm một hàng, cuộn ngang khi hẹp; cột nội dung có `min-width: 0` nên trang điện thoại không bị cuộn ngang (lỗi này lộ ra khi thử bản sửa, đã sửa trước khi xong).
+3. Phiên học dưới 1 phút hiện "0 phút" (ví dụ "Đã lưu phiên học 0 phút"). Nay hiện "dưới 1 phút".
+
+**Nâng cấp:**
+1. **Tuần này** trên trang tổng quan lộ trình (`this_week` trong `/me/journey`, `backend/learning_journey.py`):
+   - Hiện tuần đang diễn ra, ngày bắt đầu và kết thúc, số ngày còn lại.
+   - Hiện giờ đã học trong tuần so với số giờ dự kiến mỗi tuần (có thanh tiến độ), số bài đã đạt, các bài chưa đạt kèm trạng thái, và nút Xem tuần.
+   - Giờ học lấy từ chính các phiên đồng hồ học bắt đầu trong tuần, theo múi giờ của người học; không lấy từ kế hoạch.
+   - Trước tuần đầu không hiện. Sau tuần cuối thì hiện tuần cuối, ghi rõ đã qua.
+2. **Các bước hoàn thành bài này** ở tab Tổng quan của bài học. Bốn bước:
+   - Chọn lịch ôn và bắt đầu học.
+   - Học theo học liệu (giờ đã học trên giờ dự kiến).
+   - Đạt bài kiểm tra hoàn thành (80/100).
+   - Ôn tập định kỳ.
+
+   Mỗi bước được đánh dấu đã xong hay đang làm dựa trên trạng thái máy chủ trả về cho bài đó.
+- Bản dịch tiếng Anh cho mọi chuỗi mới.
+
+**Kiểm chứng:**
+- Test mới `tests/test_v570_learning_plan.py` (3 test):
+  - Tuần này là tuần chứa hôm nay, cộng đúng 30 phút học và đếm ngược số ngày.
+  - Sau tuần cuối thì giữ tuần cuối, đánh dấu đã qua và không lấy giờ của tuần khác.
+  - Trước ngày bắt đầu thì không có tuần.
+- Toàn bộ bộ test: 1338 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+- Edge thật:
+  - Thẻ Tuần này: "tuần 1, 24/11/2026 – 30/11/2026 · Còn 7 ngày". Sau một phiên 6 giây hiện "dưới 1 phút", khớp API (`study_seconds` 6).
+  - Các bước: trước khi học, bước 1 đang làm. Sau khi học, bước 1 xong và bước 2 đang làm.
+  - Thực hành trống: hiện thông báo và không có yêu cầu lỗi nào.
+  - Tab nằm một hàng.
+  - Tiếng Anh: không còn chữ Việt ở chuỗi giao diện.
+  - Điện thoại 390 px: trang tổng quan và trang bài học không cuộn ngang.
+  - Không có lỗi console.
+
+## Bổ sung 24/11/2026 · Phiên bản 5.71.0: Lộ trình học tập thuận tiện hơn mỗi ngày
+
+Mục tiêu: người học mở lộ trình là biết hôm nay cần học gì, bao lâu, và bắt đầu chỉ bằng một lần bấm; trong bài học thì theo dõi được mình đã xem học liệu nào và ghi chú lại để ôn. Mọi con số lấy từ dữ liệu thật (phiên đồng hồ học, kế hoạch tuần). Không có phần nào ở đây là bằng chứng năng lực hay làm đổi mức kỹ năng.
+
+**1. Hôm nay** (thẻ Bài học tiếp theo, `today` trong `/me/journey`, `today_plan` ở `backend/learning_journey.py`).
+- Cho biết hôm nay đã học bao lâu và nên học khoảng bao nhiêu phút mỗi ngày còn lại để giữ đúng số giờ của tuần. Con số này là số giờ còn lại của tuần (theo phiên đồng hồ học) chia cho số ngày còn lại; học đủ thì báo đã đủ.
+- Nút **Bắt đầu học ngay**: mở bài học tiếp theo và bấm giờ luôn. Lần đầu sẽ hỏi lịch ôn như khi bấm Bắt đầu học. Tham số `?start=1` được xóa khỏi địa chỉ để tải lại trang không bắt đầu lần nữa. Nút **Mở bài học** vẫn giữ để chỉ xem bài.
+
+**2. Nhịp học 4 tuần qua** (`rhythm` trong `/me/journey`, `study_rhythm`).
+- 28 ô cho 28 ngày gần nhất, màu theo thời gian học (dưới 30 phút, dưới 1 giờ, từ 1 giờ), di chuột để xem ngày và thời gian.
+- Có số ngày có học và **chuỗi ngày học liên tiếp**. Chuỗi chưa mất khi hôm nay chưa học, chỉ mất khi qua hẳn một ngày không học.
+- Ngày được tính theo lúc bắt đầu phiên, theo múi giờ của người học.
+
+**3. Đánh dấu học liệu đã xem** (khung Học ở đâu và tab Học liệu).
+- Mỗi học liệu đã duyệt có nút **Đánh dấu đã xem**, bấm lại để bỏ đánh dấu.
+- Khung Học ở đâu ghi "Đã xem x/y học liệu", và bước 2 của "Các bước hoàn thành bài này" cũng nêu số này.
+- Máy chủ chỉ nhận học liệu thuộc đúng bài học trong lộ trình của chính người học, sai thì trả 404. Đánh dấu hai lần không tạo hai dòng.
+
+**4. Ghi chú của tôi** (tab Tổng quan của bài học).
+- Ô ghi chú riêng cho từng bài, tự lưu gần 1 giây sau khi ngừng gõ và khi rời ô, có báo "Đã lưu lúc ...". Phần đang gõ dở cũng được lưu khi đổi tab hay rời trang.
+- Ghi chú tối đa 5000 ký tự, máy chủ kiểm tra. Ghi chú trống thì bị xóa. Người khác không ghi được vào bài không có trong lộ trình của họ.
+
+**Dữ liệu và migration:**
+- Hai bảng mới `lesson_notes` và `resource_marks` nằm trong `ROADMAP_SCHEMA`, nâng `ROADMAP_SCHEMA_VERSION` lên 2.
+- Migration chỉ chạy `CREATE TABLE/INDEX IF NOT EXISTS` sau khi sao lưu cơ sở dữ liệu (cơ chế `_backup` sẵn có), không đụng dòng cũ nào. Đã chạy thử trên bản sao dữ liệu thật: tài khoản cũ vẫn mở lộ trình bình thường.
+- Khi reset quy trình, hai bảng được đánh dấu lưu trữ như các bảng lộ trình khác; khi xóa tài khoản, chúng được xóa như các bảng của người dùng (`USER_TABLES`).
+
+**Lỗi tự phát hiện khi thử và đã sửa trước khi xong:**
+- Sau khi bấm đánh dấu học liệu, tab được vẽ lại nên ô ghi chú mất bộ tự lưu: gõ xong không lưu, tải lại thì mất chữ. Nay bộ tự lưu được gắn lại sau mỗi lần vẽ lại, và phần chưa lưu được gửi trước khi vẽ.
+- Trình thêm bản dịch suýt ghi đè bản dịch có sẵn của "Đã xem" ("Viewed", đang dùng ở Nhắc nhở); đã giữ lại giá trị cũ.
+
+**Kiểm chứng:**
+- Test mới `tests/test_v571_learning_plan.py` (5 test):
+  - Phép chia giờ còn lại của tuần, kể cả sau khi đã học 40 phút.
+  - Nhịp học 28 ngày và chuỗi ngày (giữ khi hôm nay chưa học, mất khi bỏ một ngày).
+  - Ghi chú: lưu, sửa không tạo dòng mới, giới hạn 5000 ký tự, bài không có trong lộ trình, người học khác, ghi chú trống bị xóa.
+  - Đánh dấu học liệu: chỉ học liệu của bài, đánh dấu lặp lại không nhân đôi, bỏ đánh dấu, không đổi trạng thái bài.
+  - Bảng mới nằm trong lược đồ, nhóm lưu trữ khi reset và nhóm xóa tài khoản.
+- Toàn bộ bộ test: 1343 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+- Edge thật trên bản sao dữ liệu, với tài khoản mới:
+  - Ban đầu: "Hôm nay bạn chưa học. Nên học khoảng 35 phút mỗi ngày còn lại...", với 4 giờ/tuần và 7 ngày còn lại.
+  - Bắt đầu học ngay mở bài, hỏi lịch ôn, đồng hồ chạy và địa chỉ không còn `start=1`.
+  - Đánh dấu một học liệu cho ra "Đã xem 1/3 học liệu đã duyệt", tải lại vẫn còn; bỏ đánh dấu ở tab Học liệu thì danh sách trống.
+  - Ghi chú "Đã lưu lúc 21:05", tải lại vẫn còn.
+  - Học liệu lạ trả 404, bài lạ trả 404, ghi chú 5500 ký tự trả 422.
+  - Sau phiên học: "Hôm nay đã học dưới 1 phút", "1/28 ngày có học · Chuỗi 1 ngày học liên tiếp".
+  - Tiếng Anh: không còn chuỗi giao diện tiếng Việt.
+  - Điện thoại 390 px: không cuộn ngang.
+  - Tài khoản bản sao sau migration: mở bình thường, có thẻ Hôm nay và Nhịp học.
+
+## Bổ sung 24/11/2026 · Phiên bản 5.72.0: Trang bài học đơn giản hơn, có hướng dẫn động
+
+**Vấn đề người dùng báo** (ảnh chụp trang bài học):
+- Hàng tab có thanh cuộn ngang và tab "Tiến độ và ôn tập" bị cắt.
+- Bốn khung "Các bước hoàn thành bài này" chiếm nhiều chỗ mà không nói rõ phải bấm gì.
+- Người mới chưa có hướng dẫn cho trang này.
+
+**Thay đổi** (`frontend/js/pages/roadmap.js`, `frontend/js/tour.js`, CSS khối "5.72: lesson page"):
+1. **Khung "Việc cần làm bây giờ"** thay cho 4 khung bước.
+   - Trên cùng là thanh 4 bước gọn: Bắt đầu → Học → Kiểm tra → Ôn tập. Bước đã xong có dấu tích, bước hiện tại có chấm sáng nhịp nhẹ (tắt khi người dùng chọn giảm chuyển động).
+   - Bên dưới là một tiêu đề, một câu giải thích và **một nút chính** đổi theo trạng thái thật của bài:
+     - Bắt đầu học.
+     - Đang bấm giờ: mở học liệu tiếp theo chưa xem, kèm nút phụ "Kiểm tra sớm".
+     - Đang tạm dừng: Tiếp tục học.
+     - Đã đủ giờ hoặc đã xem hết học liệu: Làm bài kiểm tra.
+     - Có bài kiểm tra đang mở: Tiếp tục bài kiểm tra.
+     - Chưa đạt và đang chờ mở lại: Mở học liệu để ôn.
+     - Đến hạn ôn tập: Làm bài ôn tập.
+     - Ôn tập chưa đạt: Đã ôn lại, đặt lịch.
+     - Đã xong: Sang bài tiếp theo.
+   - Các nút dùng lại đúng các hành động sẵn có của trang, không có cách mới nào làm đổi trạng thái bài.
+2. **Hàng tab gọn:**
+   - Nhãn "Tiến độ và ôn tập" đổi thành "Tiến độ"; ẩn thanh cuộn.
+   - Khi cột nội dung hẹp (cạnh đồng hồ học), tab bỏ biểu tượng và thu khoảng cách để đủ 5 tab trên một hàng.
+   - Trên điện thoại, tab xuống hàng thay vì bị che.
+   - Đã đo: tab vừa khít ở 1280, 1440, 1920 px và 390 px, không cuộn ngang trang.
+3. **Hướng dẫn động cho trang bài học**, 8 bước. Mỗi bước chiếu sáng đúng phần trên trang:
+   - Cách học một bài (sơ đồ 4 bước).
+   - Việc cần làm bây giờ.
+   - Đồng hồ học.
+   - Học ở đâu và Đánh dấu đã xem.
+   - Các tab.
+   - Kiểm tra hoàn thành.
+   - Ghi chú.
+   - Bắt đầu học.
+
+   Hướng dẫn tự mở lần đầu người học mở một bài học (không mở khi họ vừa bấm "Bắt đầu học ngay") và mở lại được bằng nút **Hướng dẫn** ở đầu trang bài học. Điều khiển bằng phím → ← Esc, có bản tiếng Anh.
+4. **Engine hướng dẫn dùng chung:** `startTour(opener, { steps, name })` nhận danh sách bước riêng và có dấu "đã xem" riêng cho từng hướng dẫn (`careeradapt_tour_seen_lesson_<id>`). Hướng dẫn trang bài học và hướng dẫn chung của ứng dụng không che lẫn nhau. Bước cuối không có đường dẫn thì là nút đóng.
+- Sửa kèm: đường nối của thanh bước vẽ đè lên chấm số; chấm số nay nằm trên.
+- Bản dịch tiếng Anh cho mọi chuỗi mới; kiểm tra trước để không ghi đè bản dịch có sẵn.
+
+**Kiểm chứng:**
+- Test mới `tests/test_v572_lesson_page.py` (4 test):
+  - Mọi phần hướng dẫn chiếu sáng đều do trang vẽ ra.
+  - Hướng dẫn chỉ tự mở một lần và không mở khi vừa bấm bắt đầu.
+  - Khung "Việc cần làm bây giờ" có đủ các trạng thái và chỉ dùng hành động sẵn có.
+  - Tab không có thanh cuộn hiện ra.
+- Toàn bộ bộ test: 1346 passed, 1 failed, 11 skipped (10 cần Gemini thật, 1 cần Docker). Test hỏng là test giao diện đăng nhập lại sau khi phiên hết hạn (tests/test_ui_e2e.py, trang Kiểm tra kiến thức, không liên quan trang bài học); chạy riêng 3 lần đều đạt và chạy lại cả tệp test giao diện 47/47 đạt, nên ghi nhận là lỗi chập chờn khi máy bận trong lượt chạy 17 phút. Chưa tìm ra nguyên nhân gốc.
+- Edge thật trên bản sao dữ liệu, với tài khoản mới:
+  - Mở bài lần đầu thì hướng dẫn tự mở. Đi đủ 8 bước, 6 bước chiếu sáng đúng phần, thẻ luôn nằm trong màn hình (máy tính và điện thoại 390 px). Bước cuối "Bắt đầu học" đóng hướng dẫn. Tải lại thì không tự mở nữa.
+  - Khung việc cần làm đi qua các trạng thái:
+    - "Bắt đầu bài học".
+    - Đang bấm giờ: "Mở: SQLBolt: Lesson 1 – SELECT queries 101", mở ở tab mới, kèm "Kiểm tra sớm".
+    - Tạm dừng: "Tiếp tục học", bấm thì đồng hồ chạy lại.
+    - Xem hết 3 học liệu: "Làm bài kiểm tra hoàn thành".
+    - Sau khi mở bài kiểm tra: "Tiếp tục bài kiểm tra".
+  - Nút Hướng dẫn mở lại từ bước 1.
+  - Tiếng Anh: "How to study a lesson".
+  - Không lỗi console, không yêu cầu lỗi.
+
+## Bổ sung 24/11/2026 · Phiên bản 5.73.0: Bong bóng Trợ lý AI hiện đủ lâu để đọc
+
+**Yêu cầu:** bong bóng gợi ý của Trợ lý AI (robot bay ra từ nút Trợ lý) biến mất quá nhanh, người dùng không kịp đọc.
+
+**Đo trước khi sửa** (Edge thật trên bản sao dữ liệu, Bảng điều khiển, không chạm vào bong bóng):
+- Bong bóng hiện ở giây 2,5, gõ xong chữ ở giây 4,7 và **biến mất hẳn ở giây 20,9**. Như vậy người dùng chỉ có khoảng 16 giây sau khi chữ hiện đủ, và sau đó không còn cách nào xem lại.
+- Chuyển sang tab khác 30 giây rồi quay lại thì bong bóng **đã mất**, vì đồng hồ vẫn chạy khi trang bị ẩn.
+- Cuộn trang làm phần được nói tới khuất 1,5 giây là bong bóng biến mất.
+
+**Sửa** (`frontend/js/companion.js`):
+1. Bong bóng mở **30 giây** sau khi gõ xong chữ (trước là 16 giây). Khi người dùng di chuột vào, bấm phím trong bong bóng hoặc quay lại tab, còn lại ít nhất **12 giây** (trước là 6 giây). Vạch thời gian ở đáy bong bóng vẫn cho thấy thời gian còn lại và dừng khi đang đọc.
+2. Hết giờ thì bong bóng **thu gọn thành nút "Gợi ý"** ở góc (kèm tên phần đang nói tới) thay vì biến mất; bấm nút là mở lại. Nút nằm đó tới khi người dùng đóng hoặc sang trang khác.
+3. **Dừng đếm giờ khi trang bị ẩn** (sang tab hay cửa sổ khác), đếm tiếp khi quay lại.
+4. Phần được nói tới bị cuộn khuất **3 giây** (trước là 1,5 giây) thì bong bóng cũng thu gọn thành nút "Gợi ý", không biến mất.
+5. Không đổi: nút Đóng, phím Esc, "Không hiện gợi ý này nữa", "Tắt tất cả gợi ý" và bấm vào câu hỏi gợi ý vẫn đóng bong bóng ngay như trước.
+
+**Đo sau khi sửa:**
+- Không chạm: hiện ở giây 2,5, gõ xong ở giây 4,7, thu gọn thành nút "Gợi ý" ở giây 34,6. Bấm nút thì bong bóng mở lại.
+- Sang tab khác 30 giây rồi quay lại: bong bóng vẫn mở.
+- Trang Học liệu, cuộn xa khỏi thẻ đầu: thu gọn sau 3,0 giây.
+- Trên Bảng điều khiển, trang quá ngắn để cuộn khuất thẻ tiến độ, nên bong bóng ở lại theo đúng thiết kế.
+
+**Kiểm chứng:**
+- Test mới trong `tests/test_ui_e2e.py`:
+  - Trang ẩn thì giữ đồng hồ, hiện lại thì đếm tiếp.
+  - Cuộn khuất thì thu gọn thành nút, bấm nút thì mở lại.
+  - Hằng số thời gian, và hết giờ thì thu gọn chứ không xóa.
+- Các test cũ về bong bóng vẫn đạt.
+- Toàn bộ bộ test: 1348 passed, 1 failed, 11 skipped (10 cần Gemini thật, 1 cần Docker). Test hỏng chính là test mới: trong lượt chạy, nó chạy sau test để một bài kiểm tra kiến thức đang mở (Trợ lý và bong bóng tạm dừng khi có bài đang mở), nên bong bóng không xuất hiện. Đã chuyển test mới lên trước test đó, và chạy lại cả tệp test giao diện theo đúng thứ tự: 49/49 đạt.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.74.0: Trang Lộ trình học tập gọn hơn
+
+**Yêu cầu:** chỉ để các tuần học và nhịp học hiển thị chính, các phần còn lại chuyển thành nút.
+
+**Thay đổi** (`frontend/js/pages/roadmap.js` `overviewPage`, `overviewPanels`; CSS khối "5.74: roadmap toolbar"):
+- Trang tổng quan nay chỉ có 3 phần:
+  1. Một thanh gọn: số bài đã đạt, phần trăm, số tuần, giờ mỗi tuần, ngày dự kiến xong, thanh tiến độ, và hàng nút.
+  2. **Các tuần học**.
+  3. **Nhịp học 4 tuần qua**.
+- Khung lớn đầu trang, thẻ Bài học tiếp theo, Tuần này, cảnh báo chậm lịch, Bài đánh giá tổng hợp, Chưa xếp được và Lịch sử cập nhật lộ trình chuyển thành nút. Bấm nút thì nội dung cũ (cùng dữ liệu, cùng nút hành động) mở trong hộp thoại. Các danh sách thu gọn được mở sẵn trong hộp thoại.
+- Nút chính **"Học tiếp: <tên bài>"** mở thẻ bài học tiếp theo (Bắt đầu học ngay, Mở bài học, Học ở đâu, Hôm nay). Nút "Chậm lịch N ngày" có màu cảnh báo. Nút "Cập nhật lộ trình" vẫn hỏi xác nhận như cũ.
+- Phiên đồng hồ học đang chạy hoặc tạm dừng hiện thành một nút nhỏ có giờ chạy, bấm vào thì tới bài đang học.
+- Nút chỉ hiện khi có nội dung (ví dụ không chậm lịch thì không có nút Chậm lịch).
+- Bong bóng AI của trang này vẫn trỏ đúng vào nút "Học tiếp".
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu, tài khoản bản sao đang trễ lịch:
+  - Trên trang chỉ còn thanh nút, 6 tuần và nhịp học; không còn khung lớn, thẻ Tuần này, bài đánh giá, chưa xếp được hay cảnh báo chậm lịch trên trang.
+  - 7 nút: Học tiếp, Tuần này, Tổng quan tiến độ, Chậm lịch 18 ngày, Bài đánh giá tổng hợp, Chưa xếp được (3), Cập nhật lộ trình. Mỗi nút mở đúng nội dung.
+  - "Mở bài học" trong hộp thoại đưa tới bài học và đóng hộp thoại. "Dời lịch từ hôm nay" trong hộp thoại mở hộp xác nhận.
+  - Tiếng Anh không còn chữ Việt. Điện thoại 390 px không cuộn ngang. Không lỗi console.
+- Toàn bộ bộ test: lượt chạy toàn bộ trên bản 5.81 (đã gồm mọi thay đổi 5.74–5.81): 1350 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.75.0: Trang bài học chỉ còn danh sách bài cần học
+
+**Yêu cầu** (kèm ảnh trang bài học): đơn giản hóa bên trong bài học, chỉ đưa ra danh sách các bài cần học, bên trong là đường dẫn tới học liệu.
+
+**Thay đổi** (`frontend/js/pages/roadmap.js` `studyList`, `lessonPane`; CSS khối "5.75: study list"):
+- Nội dung chính của bài học là **Các bài cần học**: danh sách đánh số các học liệu đã duyệt của bài.
+  - Mỗi mục có tên học liệu (là đường dẫn), nhà cung cấp, loại, thời lượng, ngôn ngữ và điều sẽ học được.
+  - Mỗi mục có nút **Học** (mở học liệu ở tab mới) và nút **Đánh dấu đã xem**. Mục đã xem có dấu tích.
+- Phía trên danh sách: một dòng **Cần nắm** (mục tiêu của bài) và, nếu có, bài nên học trước. Phía dưới: một câu nhắc làm bài kiểm tra hoàn thành. Ghi chú của tôi nằm gọn trong một mục thu gọn, tự mở nếu đã có ghi chú.
+- Bỏ khung "Việc cần làm bây giờ" (5.72) và các thẻ Học ở đâu, Tổng quan bài học.
+- Tab còn 3: **Bài cần học**, **Thực hành**, **Tiến độ**. Ôn tập định kỳ và lỗi đã mắc chuyển vào tab Tiến độ. Đường dẫn cũ `?tab=content` và `?tab=resources` mở tab Bài cần học.
+- Cột bên phải chỉ còn **Đồng hồ học** và **Kiểm tra hoàn thành**, vì đây là cách duy nhất để hoàn thành bài.
+- Không đổi dữ liệu hay cách tính: vẫn chỉ dùng học liệu đã duyệt và còn truy cập được; đánh dấu đã xem không phải bằng chứng năng lực.
+- Hướng dẫn động của trang bài học viết lại theo bố cục mới, còn 6 bước: Cách học một bài, Các bài cần học, Đồng hồ học, Kiểm tra hoàn thành, Thực hành và Tiến độ, Bắt đầu học.
+- Test `tests/test_v572_lesson_page.py` cập nhật theo thiết kế mới (khung việc cần làm đã bỏ theo yêu cầu): kiểm tra hướng dẫn trỏ đúng phần, danh sách chỉ dùng học liệu đã duyệt và có đường dẫn mở tab mới, 3 tab và đường dẫn cũ.
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu:
+  - Hướng dẫn tự mở lần đầu, 6 bước, 4 bước chiếu sáng đúng phần.
+  - Tab: Bài cần học, Thực hành, Tiến độ. Nội dung chính chỉ có danh sách và ô ghi chú thu gọn.
+  - 3 mục trỏ đúng SQLBolt Lesson 1, SQLBolt aggregates và Kaggle Intro to SQL, đều mở ở tab mới; bấm Học mở tab mới.
+  - Đánh dấu mục đầu: đầu danh sách ghi "Đã xem 1/3", mục có dấu tích. Ghi chú lưu được.
+  - `?tab=resources` mở tab Bài cần học. Tab Tiến độ có Ôn tập định kỳ và lịch sử.
+  - Tiếng Anh không còn chữ Việt. Điện thoại 390 px không cuộn ngang. Không lỗi console.
+- Toàn bộ bộ test: lượt chạy toàn bộ trên bản 5.81 (đã gồm mọi thay đổi 5.74–5.81): 1350 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.76.0: Trang bài học đẹp hơn, giữ nguyên bố cục
+
+**Yêu cầu:** giữ nguyên bố cục và cách tương tác của trang bài học (5.75), chỉ nâng cấp giao diện cho đẹp hơn.
+
+**Thay đổi** (chỉ giao diện; không đổi dữ liệu, nút hay hành động):
+- **Danh sách Các bài cần học** (`studyList`, CSS khối "5.75/5.76: study list"):
+  - Dải màu ở đầu khung và thanh tiến độ "đã xem x/y" ngay dưới tiêu đề.
+  - "Cần nắm" thành các thẻ nhỏ có dấu tích thay cho một câu dài.
+  - Mỗi bài là một thẻ có dải màu bên trái, số thứ tự trong ô màu, bóng nhẹ khi rê chuột.
+  - Nhà cung cấp, loại, thời lượng, ngôn ngữ thành các nhãn có biểu tượng; điều sẽ học được có biểu tượng mục tiêu.
+  - Bài đã xem chuyển sang tông xanh lá.
+- **Khung đầu bài học:** nền chuyển màu nhẹ.
+- **Hàng tab:** thành dạng nút bo tròn trong một khay, tab đang chọn nổi lên.
+- **Đồng hồ học:** nền chuyển màu nhẹ, viền sáng khi đang chạy, thanh tổng thời gian dày hơn.
+- Các thay đổi CSS sửa ngay trong khai báo cũ, không tạo khai báo chồng chéo (test hệ thống thiết kế vẫn đạt). Tắt hiệu ứng khi người dùng chọn giảm chuyển động.
+- Test hàng tab trong `tests/test_v572_lesson_page.py` nay kiểm tra thuộc tính thay vì nguyên văn dòng CSS: tab một hàng, không hiện thanh cuộn.
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu: hướng dẫn, 3 tab, danh sách 3 bài với đường dẫn mở tab mới, đánh dấu đã xem, ghi chú tự lưu và `?tab=resources` vẫn hoạt động như 5.75.
+- Tiếng Anh không còn chữ Việt. Điện thoại 390 px không cuộn ngang. Không lỗi console.
+- Toàn bộ bộ test (tính cả 5.74 và 5.75): lượt chạy toàn bộ trên bản 5.81 (đã gồm mọi thay đổi 5.74–5.81): 1350 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.77.0: Sửa giao diện "Ghi chú của tôi"
+
+**Lỗi trong ảnh người dùng gửi:** khi mở mục ghi chú, tiêu đề "Ghi chú của tôi" hiện hai lần (ở dòng mở và trong khung bên trong). Bên trong còn một thẻ lồng có nền trắng và bóng đổ riêng, nên trông như hai khung chồng nhau.
+
+**Sửa** (`noteCard` trong `frontend/js/pages/roadmap.js`, CSS "5.77: the note"):
+- Chỉ còn một tiêu đề ở dòng mở. Dòng này có biểu tượng trong ô màu, nhãn trạng thái **Đã có ghi chú** hoặc **Chưa có ghi chú** (đổi ngay khi lưu hoặc xóa), và mũi tên xoay khi mở.
+- Bên trong không còn thẻ lồng: một đường kẻ nét đứt, dòng nhắc "Chỉ bạn xem được" có biểu tượng khóa, ô viết bo tròn có nền nhạt, và một hàng chân gồm trạng thái lưu ở trái, **bộ đếm ký tự** (ví dụ 24/5000) ở phải, cập nhật khi gõ.
+- Cách lưu không đổi: tự lưu sau khi ngừng gõ, khi rời ô, khi đổi tab hay rời trang; xóa hết chữ là xóa ghi chú.
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu:
+  - Đóng: "Ghi chú của tôi | Chưa có ghi chú". Mở: chỉ một tiêu đề, 0 thẻ lồng.
+  - Gõ thì bộ đếm "24/5000". Sau khi lưu: "Đã lưu lúc ..." và nhãn "Đã có ghi chú". Xóa hết thì nhãn về "Chưa có ghi chú".
+  - Tiếng Anh: "My notes | No note yet". Điện thoại 390 px không cuộn ngang. Không lỗi console.
+- Test giao diện, bản dịch và trang bài học (54 test) đều đạt sau thay đổi này.
+- Toàn bộ bộ test: lượt chạy toàn bộ trên bản 5.81 (đã gồm mọi thay đổi 5.74–5.81): 1350 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.78.0: Bảng Đồng hồ học và Kiểm tra hoàn thành gọn hơn
+
+**Yêu cầu** (kèm ảnh cột phải của trang bài học): đẹp, đơn giản, ít chữ hơn nhưng vẫn dễ hiểu và giữ chức năng.
+
+**Thay đổi** (`timerCard`, `completionCard` trong `frontend/js/pages/roadmap.js`, CSS "5.78: the lesson's side panel"):
+- Hai thẻ riêng gộp thành **một bảng** chia hai phần bằng một đường kẻ. Khi đồng hồ đang chạy, cả bảng có viền sáng.
+- **Đồng hồ học:**
+  - Tiêu đề có biểu tượng và nhãn trạng thái; đồng hồ lớn căn giữa.
+  - Nút trải đều chiều ngang: Bắt đầu học / Học tiếp, Tạm dừng, Tiếp tục học, Kết thúc.
+  - Dòng "Đã học 29 phút / 4 giờ" kèm thanh tiến độ.
+  - Lịch ôn thành một nhãn ngắn ("Ôn lại sau 3 ngày khi đạt" hoặc "Chọn lịch ôn khi bắt đầu"); giải thích đầy đủ nằm ở chú thích khi rê chuột.
+  - Bỏ dòng "Phiên hiện tại"; trình đọc màn hình vẫn đọc nhãn này.
+- **Kiểm tra hoàn thành:**
+  - Nhãn "Đạt từ 80/100" thay cho câu "Ngưỡng đạt 80/100, chấm theo đáp án".
+  - Mỗi trạng thái chỉ còn một dòng ngắn có biểu tượng và nút tương ứng: "Làm sớm được nếu đã tự tin", "Đã đủ giờ, làm bài ngay", "Bài kiểm tra đang mở", "Lần trước x/100, chưa đạt" kèm "Mở lại lúc ..." và "Xem phần sai", "Cần xác nhận mức n", "Đã đạt x/100" kèm "Xem kết quả".
+- Giữ nguyên mọi chức năng và trạng thái: cùng các hành động (bắt đầu, tạm dừng, tiếp tục, kết thúc, làm bài, làm lại, bài xác nhận), cùng điều kiện chờ mở lại, cùng cảnh báo khi phiên tự dừng hay khi đang bấm giờ bài khác. Hướng dẫn động vẫn chiếu sáng đúng hai phần.
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu, tài khoản mới, đi qua 6 trạng thái:
+  - Chưa học.
+  - Đang chạy (bảng có viền sáng).
+  - Tạm dừng.
+  - Đã kết thúc ("Học tiếp").
+  - Bài kiểm tra đang mở ("Tiếp tục làm bài").
+  - Sau khi chấm chưa đạt ("Lần trước 7.14/100, chưa đạt · Mở lại lúc ... · Xem phần sai").
+- Một lỗi tự phát hiện và đã sửa: bản tiếng Anh còn "dưới 1 phút / 4 hours"; hai giá trị nay được tách để dịch riêng, thành "under 1 minute / 4 hours".
+- Điện thoại 390 px không cuộn ngang. Không lỗi console.
+- Toàn bộ bộ test (tính cả 5.74 đến 5.78): lượt chạy toàn bộ trên bản 5.81 (đã gồm mọi thay đổi 5.74–5.81): 1350 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.79.0: Tab Tiến độ của bài học gọn hơn
+
+**Yêu cầu:** tab Tiến độ đơn giản, ít chữ; chức năng chính hiển thị sẵn, phần không cần thiết chuyển thành nút để người dùng tự chọn.
+
+**Thay đổi** (`progressPane`, `progressLists` trong `frontend/js/pages/roadmap.js`; CSS "5.79: lesson progress tab"):
+- **Hiển thị sẵn:** 3 ô số liệu, có màu theo trạng thái.
+  - **Thời gian học**: thời gian đã học và phần trăm so với dự kiến.
+  - **Kiểm tra**: điểm cao nhất và số lần làm; xanh nếu từ 80, cam nếu thấp hơn.
+  - **Ôn tập**: chưa bắt đầu, ngày ôn, đến hạn, cần ôn lại hoặc đạt.
+- Khung Ôn tập định kỳ (có nút làm bài ôn hoặc đặt lịch lại) **chỉ hiện khi có việc cần làm ngay**: đến hạn ôn hoặc cần ôn lại.
+- **Chuyển thành nút (kèm số lượng):** Các phiên học, Lịch sử kiểm tra, Lịch sử ôn tập, và Lỗi đã mắc (chỉ khi có lỗi). Bấm nút thì danh sách mở trong hộp thoại; nội dung và liên kết giữ nguyên như trước.
+- Không đổi dữ liệu hay cách tính; điểm và trạng thái vẫn do máy chủ trả về.
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu, tài khoản mới có 1 phiên học và 1 lần kiểm tra chưa đạt:
+  - Ba ô: "dưới 1 phút · 0% dự kiến", "19.05/100 · Cao nhất · 1 lần" (màu cam), "Chưa bắt đầu".
+  - Bốn nút: Các phiên học (1), Lịch sử kiểm tra (1), Lịch sử ôn tập (0), Lỗi đã mắc (3). Mỗi nút mở đúng danh sách.
+  - Không có danh sách nào nằm sẵn trên tab, và không có khung ôn tập vì chưa đến hạn.
+  - Tiếng Anh không còn chữ Việt. Điện thoại 390 px không cuộn ngang. Không lỗi console.
+- Toàn bộ bộ test (tính cả 5.74 đến 5.79): lượt chạy toàn bộ trên bản 5.81 (đã gồm mọi thay đổi 5.74–5.81): 1350 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.80.0: Tab Thực hành của bài học gọn hơn
+
+**Yêu cầu:** làm tương tự tab Tiến độ: đơn giản, ít chữ; phần chính hiển thị sẵn, phần phụ chuyển thành nút.
+
+**Thay đổi** (`practicePane`, `practiceDialog` trong `frontend/js/pages/roadmap.js`; CSS "5.80: lesson practice tab"):
+- **Hiển thị sẵn** cho mỗi bài thực hành:
+  - Tiêu đề có biểu tượng, và các nhãn: điểm lần gần nhất, thời lượng, "Tự luyện, không tính điểm" (thay câu dài ở cuối thẻ).
+  - Đề bài.
+  - Khung viết và chạy code (giữ nguyên, kể cả phần xem trước dữ liệu thu gọn sẵn có của khung).
+  - Kết quả chấm và nút **Kiểm tra bài làm** cùng một hàng ở cuối.
+- **Chuyển thành nút:**
+  - **Dữ liệu mẫu**: bảng dữ liệu, trước nằm ngay dưới đề.
+  - **Tiêu chí chấm** (kèm số tiêu chí): trước là một dòng chữ dài "Hệ thống kiểm tra: ...".
+  - Cả hai mở trong hộp thoại.
+- Không đổi cách chạy, cách chấm hay dữ liệu; bài trống vẫn bị chặn trước khi gửi (5.70).
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu, bài "Đếm đơn theo trạng thái":
+  - Đầu thẻ: "Đếm đơn theo trạng thái | ≈ 15 phút | Tự luyện, không tính điểm".
+  - Hai nút: Dữ liệu mẫu, Tiêu chí chấm (3). Hộp thoại dữ liệu có đủ 10 dòng; hộp thoại tiêu chí có 3 tiêu chí.
+  - Viết đúng truy vấn rồi bấm Kiểm tra bài làm: 100/100 với 3 tiêu chí đạt. Nhãn "Lần gần nhất 100/100" hiện khi mở lại.
+  - Tiếng Anh không còn chữ Việt. Điện thoại 390 px không cuộn ngang. Không lỗi console.
+- Toàn bộ bộ test (tính cả 5.74 đến 5.80): lượt chạy toàn bộ trên bản 5.81 (đã gồm mọi thay đổi 5.74–5.81): 1350 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.81.0: Hướng dẫn cho người mới đủ các mục, theo vai trò
+
+**Yêu cầu:**
+- Hướng dẫn chưa có Kiểm tra kiến thức, Đóng góp câu hỏi, Bảng điều khiển và Hồ sơ.
+- Phần Đóng góp câu hỏi là hướng dẫn dành cho quản trị, tài khoản sinh viên không được thấy.
+
+**Thay đổi** (`frontend/js/tour.js` `buildSteps`):
+- Thêm bước **Bảng điều khiển** (trang đầu tiên mỗi khi đăng nhập).
+- Tách **Học liệu** và **Kiểm tra kiến thức** thành hai bước riêng. Bước Kiểm tra kiến thức nói rõ bài luyện tập không làm thay đổi kết quả Quy trình Career Adapt.
+- Viết lại bước **Hồ sơ của bạn**: bấm vào tên để mở hồ sơ (tên, ảnh, mật khẩu, lịch sử học tập, nhắc nhở, bật tắt gợi ý AI).
+- Bước **Đóng góp câu hỏi** chỉ có khi tài khoản có quyền đóng góp (`app.user.contributor`; quản trị viên luôn có). Nội dung: viết câu hỏi kèm đáp án và giải thích, kiểm tra tự động, người duyệt theo danh sách tiêu chí; câu hỏi do chuyên gia viết, không dùng AI.
+- Bước **Quản trị nội dung** chỉ có với quản trị viên.
+- Bước gắn với vai trò bị bỏ khỏi danh sách trước khi hướng dẫn bắt đầu, nên tài khoản không có quyền không bao giờ thấy chúng (cũng không thấy mục đó trên menu).
+- Mỗi mô tả được đối chiếu với chức năng thật (ví dụ trang Học liệu có lọc theo kỹ năng, mức và nhà cung cấp). Một câu chưa xác minh được ("làm bao nhiêu lần cũng được") đã bị bỏ.
+
+**Kiểm chứng:**
+- Test mới trong `tests/test_v568_tour.py`: hai bước theo vai trò có điều kiện đúng và được lọc; có đủ các bước Bảng điều khiển, Kiểm tra kiến thức, Hồ sơ. Test cũ kiểm tra mọi mục được chiếu sáng có thật trên trang vẫn đạt (gồm `#/contribute` và `#/admin`).
+- Edge thật trên bản sao dữ liệu với 3 loại tài khoản:
+  - **Sinh viên mới** (không có quyền đóng góp): 11 bước, không có Đóng góp câu hỏi hay Quản trị nội dung.
+  - **Học viên có quyền đóng góp**: 12 bước, có Đóng góp câu hỏi.
+  - **Quản trị viên**: 13 bước, có cả hai.
+  - Mọi bước giữa đều chiếu sáng đúng mục trên menu. Tiếng Anh không còn chữ Việt. Không lỗi console.
+- Toàn bộ bộ test (tính cả 5.74 đến 5.81): lượt chạy toàn bộ trên bản 5.81 (đã gồm mọi thay đổi 5.74–5.81): 1350 passed, 11 skipped (10 cần Gemini thật, 1 cần Docker), 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.82.0: Nhịp học dùng thang màu đỏ
+
+**Yêu cầu** (kèm ảnh các ô của Nhịp học 4 tuần qua): đổi màu các ô thành đỏ.
+
+**Thay đổi** (CSS `.jr-rhythm-cell`, sửa tại chỗ):
+- Các ô dùng màu đỏ `--bad` sẵn có của hệ thống thiết kế, có giá trị riêng cho giao diện sáng và tối.
+- Thang màu theo thời gian học:
+  - Ngày không học: đỏ rất nhạt (8%), vẫn phân biệt được với ngày có học.
+  - Dưới 30 phút: 35%.
+  - Dưới 1 giờ: 65%.
+  - Từ 1 giờ: đỏ đậm.
+- Chú thích Ít → Nhiều đổi theo.
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu (một phiên học ngắn trên bản sao để có ô được tô): ô ngày học đỏ, các ô còn lại đỏ rất nhạt, chú thích bốn mức đỏ. Giao diện tối cũng dùng tông đỏ.
+- Test hệ thống thiết kế đạt.
+- Toàn bộ bộ test: lượt chạy toàn bộ cuối trên bản 5.84: 1351 passed, 3 failed, 11 skipped. Ba test hỏng đều là test giao diện trên trình duyệt (đăng nhập lại sau khi hết phiên, đoạn # không phải trang trong ứng dụng, mở Bảng điều khiển); lượt đó kéo dài 2 giờ 25 phút thay vì khoảng 15 phút do máy chậm hoặc ngủ giữa chừng. Chạy lại riêng tệp tests/test_ui_e2e.py ngay sau đó: 49/49 đạt. Lượt trên bản 5.81 trước đó: 1350 passed, 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.83.0: Nâng cấp theo dõi nhịp học và chuỗi học
+
+**Yêu cầu:** nâng cấp chức năng theo dõi nhịp học và chuỗi học tập (ảnh thẻ Nhịp học 4 tuần qua).
+
+**Máy chủ** (`study_rhythm` trong `backend/learning_journey.py`, trả trong `rhythm` của `/me/journey`). Giữ các trường cũ, thêm:
+- `longest_streak`: chuỗi ngày học liên tiếp dài nhất, tính trên **toàn bộ** phiên học của người học (trước chỉ có chuỗi hiện tại).
+- `studied_today`: hôm nay đã học chưa.
+- `calendar`: 28 ô từ thứ Hai của 3 tuần trước đến Chủ nhật tuần này; mỗi ô có thời gian học, đánh dấu hôm nay và ngày chưa tới.
+- `weeks`: tổng thời gian học từng tuần (thứ Hai đến Chủ nhật) của 4 tuần đó, kèm `weekly_budget_hours` của lộ trình.
+- `total_seconds` (28 ngày), `average_active_seconds` (trung bình mỗi ngày có học) và `best_day` (ngày học nhiều nhất).
+- Mọi số liệu lấy từ phiên đồng hồ học thật, theo ngày bắt đầu phiên trong múi giờ của người học. Không có phiên thì là 0 hoặc rỗng, không ước đoán.
+
+**Giao diện** (`rhythmCard` trong `frontend/js/pages/roadmap.js`, CSS "5.83"):
+- **Ô chuỗi học:**
+  - Số ngày liên tiếp lớn và **Dài nhất: n ngày**.
+  - Lời nhắc theo tình huống: "Hôm nay bạn đã học, chuỗi được giữ." (xanh), "Học hôm nay để giữ chuỗi n ngày." (cam), hoặc "Học hôm nay để bắt đầu chuỗi mới.".
+- **Lịch theo thứ** (T2 → CN):
+  - 4 hàng × 7 cột thay cho 2 hàng × 14 ô không rõ ngày.
+  - Ô hôm nay có viền đậm; ngày chưa tới là ô viền nét đứt.
+  - Di chuột vào ô để xem ngày và thời gian học. Chú thích Ít → Nhiều có thêm mẫu ô "Hôm nay".
+- **Giờ học từng tuần:** 4 thanh so với số giờ dự kiến mỗi tuần của lộ trình, tuần này in đậm.
+- **Ba số liệu:** tổng 28 ngày, trung bình mỗi ngày có học, ngày học nhiều nhất.
+- Giữ thang màu đỏ của 5.82; có giao diện tối; điện thoại xếp ô chuỗi lên trên lịch.
+
+**Kiểm chứng:**
+- Test mới `tests/test_v583_study_rhythm.py` (4 test):
+  - Lịch bắt đầu thứ Hai, kết thúc Chủ nhật, đúng một ô hôm nay, các ô sau hôm nay là ngày chưa tới, tuần cuối là tuần này.
+  - Học 3 ngày liền, nghỉ 1 ngày, học hôm nay: chuỗi hiện tại 1, dài nhất 3; tổng, trung bình và ngày nhiều nhất đúng; tổng các tuần bằng tổng 28 ngày.
+  - Ngày chưa học chưa làm mất chuỗi cho tới khi qua hết ngày.
+  - Không có phiên thì mọi số là 0.
+- Edge thật trên bản sao dữ liệu (một phiên học ngắn hôm nay trên bản sao):
+  - "1 ngày liên tiếp · Dài nhất: 1 ngày · Hôm nay bạn đã học, chuỗi được giữ."
+  - Lịch T2–CN có 28 ô, 1 ô hôm nay, 3 ô ngày chưa tới.
+  - Giờ từng tuần "dự kiến 6 giờ mỗi tuần".
+  - Giao diện sáng, tối và điện thoại 390 px đều không cuộn ngang. Không lỗi console.
+- Toàn bộ bộ test: lượt chạy toàn bộ cuối trên bản 5.84: 1351 passed, 3 failed, 11 skipped. Ba test hỏng đều là test giao diện trên trình duyệt (đăng nhập lại sau khi hết phiên, đoạn # không phải trang trong ứng dụng, mở Bảng điều khiển); lượt đó kéo dài 2 giờ 25 phút thay vì khoảng 15 phút do máy chậm hoặc ngủ giữa chừng. Chạy lại riêng tệp tests/test_ui_e2e.py ngay sau đó: 49/49 đạt. Lượt trên bản 5.81 trước đó: 1350 passed, 0 failed.
+
+## Bổ sung 26/11/2026 · Phiên bản 5.84.0: Thẻ Nhịp học gọn như bản đồ nhiệt của LeetCode
+
+**Yêu cầu:** làm thẻ Nhịp học nhỏ và gọn lại như trên LeetCode.
+
+**Thay đổi** (`rhythmCard`; mọi quy tắc CSS cũ của nhịp học được thay bằng một khối "5.84: compact study rhythm"):
+- Chiều cao thẻ giảm từ khoảng 530 px xuống khoảng 170 px trên máy tính.
+- **Dòng đầu:**
+  - Tiêu đề bên trái.
+  - Bên phải một dòng số liệu: "n ngày có học · Chuỗi n · Dài nhất n". Chuỗi tô đỏ khi đang có.
+- **Lịch nhiệt:** ô vuông 14 px, khe 3 px, thứ T2 → CN ở trên. Vẫn thang đỏ (5.82), viền cho hôm nay, ô nét đứt cho ngày chưa tới, di chuột để xem ngày và thời gian.
+- **Từng tuần:** 4 cột nhỏ cạnh lịch, cao theo giờ học so với số giờ dự kiến mỗi tuần. Tuần này đậm hơn; di chuột để xem số giờ.
+- **Cột chữ bên phải:** lời nhắc giữ chuỗi, tổng 28 ngày, trung bình mỗi ngày có học, ngày học nhiều nhất và chú thích Ít → Nhiều.
+- Dữ liệu không đổi so với 5.83 (cùng `rhythm` từ máy chủ).
+
+**Kiểm chứng:**
+- Edge thật trên bản sao dữ liệu: 28 ô, 1 ô hôm nay, 3 ô ngày chưa tới. Dòng số liệu "1 ngày có học · Chuỗi 1 · Dài nhất 1". Lời nhắc "Hôm nay bạn đã học, chuỗi được giữ.".
+- Giao diện sáng, tối và điện thoại 390 px không cuộn ngang. Không lỗi console. Test hệ thống thiết kế đạt.
+- Toàn bộ bộ test: lượt chạy toàn bộ cuối trên bản 5.84: 1351 passed, 3 failed, 11 skipped. Ba test hỏng đều là test giao diện trên trình duyệt (đăng nhập lại sau khi hết phiên, đoạn # không phải trang trong ứng dụng, mở Bảng điều khiển); lượt đó kéo dài 2 giờ 25 phút thay vì khoảng 15 phút do máy chậm hoặc ngủ giữa chừng. Chạy lại riêng tệp tests/test_ui_e2e.py ngay sau đó: 49/49 đạt. Lượt trên bản 5.81 trước đó: 1350 passed, 0 failed.
+
+## Bổ sung 27/11/2026 · Phiên bản 5.85.0: Các mục Kế hoạch Career Adapt gọn như Lộ trình học tập
+
+**Yêu cầu:** chỉnh các phần khác của Kế hoạch Career Adapt cho đơn giản, đủ chức năng, cân đối, như phần Lộ trình học tập đã làm.
+
+**Hiện trạng trước khi sửa** (đo trên Edge, bản sao dữ liệu, 1440 px):
+- Chiều cao các trang: Khai báo và JD 775 px, Kết quả 1294 px, Khoảng cách 1135 px, Xếp hạng và lương 1858 px, Nhắc nhở 1606 px.
+- Mỗi trang mở đầu bằng một khối tóm tắt lớn và một khung Trợ lý AI cao khoảng 130 px.
+- Các phần phụ nằm sẵn trên trang: nhận xét AI, so với nhóm, phân bố trình độ, thiết lập nhắc.
+- Mỗi thẻ nhắc quá hạn lặp lại cùng một câu dài.
+
+**Thay đổi:**
+1. **Chung cho các mục Kế hoạch** (CSS "5.85", chỉ trong bố cục có menu Kế hoạch, các trang khác giữ nguyên):
+   - Khối tóm tắt đầu trang gọn hơn: lề nhỏ, tiêu đề nhỏ hơn, ô số liệu thấp hơn. Khối tiêu đề riêng của trang Xếp hạng cũng vậy.
+   - Khung Trợ lý AI thành một dải thấp: robot nhỏ, chữ nhỏ, nút câu hỏi gọn.
+2. **Kết quả bài làm:** điểm, bước tiếp theo và bảng kỹ năng hiện sẵn. Nhận xét của AI và căn cứ của kết quả chuyển vào nút **Nhận xét và căn cứ** ở mục Xem thêm chi tiết.
+3. **Xếp hạng và lương:** bảng xếp hạng và lương tham khảo hiện sẵn (chức năng chính của mục). So với nhóm và phân bố trình độ chuyển vào nút **So với nhóm và phân bố**.
+4. **Nhắc nhở:**
+   - Danh sách việc cần xử lý, lịch ôn sắp tới và mini-test hiện sẵn.
+   - **Thiết lập nhắc** chuyển vào nút (vẫn bật tắt được ngay trong khung).
+   - Câu "Trễ hạn chỉ là trạng thái kế hoạch..." chỉ hiện **một lần** trên danh sách thay vì lặp ở từng thẻ quá hạn; thẻ co theo nội dung (bỏ chiều cao tối thiểu 148 px).
+5. **Khai báo và JD**, **Khoảng cách kỹ năng**: giữ bố cục, hưởng phần gọn chung. Khoảng cách kỹ năng vốn đã có 4 nút Xem thêm.
+- Không đổi dữ liệu, cách tính hay hành động nào; các khối chỉ được chuyển chỗ (cơ chế `disclose` sẵn có), nên mọi nút và biểu mẫu bên trong vẫn hoạt động.
+
+**Kiểm chứng** (Edge thật trên bản sao dữ liệu):
+- Chiều cao sau khi sửa (1440 px): Khai báo và JD 707 px, Kết quả 1259 px, Khoảng cách 994 px, Xếp hạng và lương 1555 px, Nhắc nhở 1340 px. Điện thoại 390 px: Xếp hạng từ 2906 px còn 2320 px, Nhắc nhở từ 2900 px còn 2291 px.
+- Mọi nút Xem thêm mở đúng một khung có nội dung:
+  - Kết quả: 1 nút.
+  - Khoảng cách: 4 nút.
+  - Xếp hạng: 1 nút.
+  - Nhắc nhở: 2 nút.
+- Trong khung Thiết lập nhắc, tắt rồi bật lại một loại nhắc thành công.
+- Không trang nào cuộn ngang, không lỗi console.
+- Tiếng Anh: không còn chữ Việt ở giao diện. Chỉ còn tên học viên và đoạn tóm tắt JD lưu sẵn bằng tiếng Việt, là dữ liệu chứ không phải chữ giao diện.
+- Test hệ thống thiết kế đạt.
+- Toàn bộ bộ test: 1363 passed, 11 skipped (13 phút 42 giây).
+
+## Bổ sung 28/11/2026 · Phiên bản 5.86.0: Nâng cấp Xếp hạng và Lương
+
+**Yêu cầu:** nâng cấp chức năng xếp hạng và lương.
+
+**Hiện trạng trước khi sửa:**
+- Trang Xếp hạng chỉ cho biết vị trí hiện tại. Người học không biết cần làm gì để lên hạng.
+- Lương tham khảo chỉ có lương tháng.
+- Các nhóm kinh nghiệm mà báo cáo không công bố chỉ nằm trong một câu ghi chú đã thu gọn.
+
+**Thay đổi:**
+1. **Thẻ "Cách lên hạng"** (backend `insights._climb`, trả về trong `ranking.climb`). Mọi con số đều tính từ chính bảng xếp hạng:
+   - Số mức kỹ năng cần thêm để vượt hạng ngay trên mình.
+     - Nếu bằng tổng mức nhưng điểm đầu vào không cao hơn thì cần thêm 1 mức, đúng theo luật xếp hạng (tổng mức trước, điểm sau).
+     - Nếu số mức cần thêm lớn hơn số mức còn có thể tăng, thẻ ghi rõ là chưa đủ.
+   - Khi đang đồng hạng nhất với người khác, thẻ hiện "+1 mức để đứng hạng 1 một mình" thay vì "đứng đầu".
+   - Mốc **Top 10%, 25%, 50%**: hiện "Đã đạt" hoặc số mức cần thêm. Mốc chỉ hiện khi đủ 5 học viên, như các số liệu nhóm khác.
+   - **Kỹ năng nên nâng**: tối đa 3 kỹ năng của chính người học còn dưới mức JD, xếp theo trọng số. Thẻ có nút "Học trong lộ trình".
+   - Theo "Bài kiểm tra đầu vào", hạng không đổi nữa. Thẻ nói rõ điều đó và có nút chuyển sang Năng lực hiện tại.
+   - Không nêu tên hay mã của ai ở trên mình; chỉ có số hạng và số mức.
+2. **Lương tham khảo:**
+   - Nút **Tháng / Năm**. Lương năm bằng lương tháng nhân 12, có dòng ghi rõ "chưa gồm thưởng và phụ cấp". Đơn vị ở nhãn và ô số liệu đổi theo.
+   - Dòng **"Báo cáo chưa công bố"** liệt kê các nhóm: dưới 1 năm, 3-4 năm, trên 8 năm kinh nghiệm. Các nhóm này không được điền số.
+     - Dữ liệu: trường mới `missing_bands` trong `data/salary_reference_v1.json`.
+     - Quản trị: có thể lưu trường này qua API, tối đa 8 nhóm.
+     - Bản lương admin đã lưu trước 5.86 chưa có trường này. Hệ thống chỉ lấy danh sách từ file đã duyệt khi cùng nguồn báo cáo.
+   - Không suy ra mức lương từ kết quả của người học.
+3. Bản dịch tiếng Anh cho toàn bộ chữ mới.
+
+**Kiểm chứng:**
+- `tests/test_v586_rank.py`, 9 test:
+  - số mức tới hạng kế và tới từng mốc Top với 5 học viên;
+  - hòa tổng mức, không đủ mức còn lại, đồng hạng nhất;
+  - nhóm nhỏ không có mốc;
+  - không lộ người khác;
+  - kỹ năng chỉ của chính người học, đúng thứ tự trọng số;
+  - lương có các nhóm chưa công bố, admin lưu trong giới hạn, bản cũ cùng nguồn hoặc khác nguồn.
+- Edge thật trên bản sao dữ liệu, 1440 px và 390 px:
+  - Thẻ Cách lên hạng hiện đúng số liệu API.
+  - Chuyển Năm: 23,8 thành 285,6 và 42,5 thành 510, nhãn "triệu đồng/năm". Chuyển lại Tháng thì trở về số cũ.
+  - Theo Bài kiểm tra đầu vào, nút chuyển về Năng lực hiện tại hoạt động.
+  - Tiếng Anh không còn chữ Việt ở giao diện; chỉ còn tên học viên, là dữ liệu.
+  - Không cuộn ngang, không lỗi console.
+- Toàn bộ bộ test (gồm cả 5.85 và 5.86): 1363 passed, 11 skipped (13 phút 42 giây).
+
+## Bổ sung 28/11/2026 · Phiên bản 5.87.0: Chuẩn bị đưa ra công khai (nhóm A)
+
+**Yêu cầu:** làm nhóm A trong bản đề xuất sau khi duyệt toàn bộ trang web. Đây là những việc bắt buộc trước khi cho mọi người dùng.
+
+**Hiện trạng trước khi sửa:**
+- Có quên mật khẩu qua email, nhưng tạo tài khoản không cần xác nhận email.
+- Chưa có Điều khoản sử dụng và Chính sách quyền riêng tư, cũng chưa có bước đồng ý khi đăng ký.
+- Chưa có cách đóng gói để chạy trên máy chủ thật: chỉ có `run.py` và `start.bat`.
+- Chưa có sao lưu tự động.
+- Lỗi chỉ in ra màn hình, không có mã để đối chiếu.
+- Trang Học liệu hiện ghi chú làm việc của người duyệt cho học viên ("URL phản hồi HTTP 200… cần quản trị viên xác nhận lại").
+
+**Thay đổi:**
+
+1. **Xác thực email (A1)**
+   - Đăng ký gửi email xác nhận, liên kết dùng một lần và hiệu lực 24 giờ. Chỉ liên kết mới nhất dùng được. Mã nằm sau dấu `#` nên không vào nhật ký máy chủ.
+   - Khi bật `CAREERADAPT_REQUIRE_EMAIL_VERIFICATION` (mặc định bật ở production, tắt ở development), tài khoản chưa xác nhận không đăng nhập được và nhận mã `EMAIL_NOT_VERIFIED`.
+     - Chỉ người nhập đúng mật khẩu mới biết email chưa xác nhận; sai mật khẩu vẫn báo như cũ.
+   - Nút **Gửi lại email xác nhận**:
+     - trả lời giống nhau dù email có tài khoản hay không;
+     - giới hạn 10 lần mỗi giờ cho mỗi địa chỉ IP;
+     - nút bị khóa 30 giây sau mỗi lần bấm.
+   - Đặt lại mật khẩu qua email thành công cũng tính là đã xác nhận email.
+   - Tài khoản do quản trị viên tạo (`backend.create_admin`) được tin cậy sẵn.
+   - **Migration chỉ thêm, không sửa hay xóa:** thêm 3 cột (`email_verified_at`, `terms_version`, `terms_accepted_at`) và bảng `email_verifications`. Tài khoản có từ trước được tính là đã xác nhận từ ngày tạo, nên không ai bị khóa.
+     - Migration đã chạy trên `data/accounts.sqlite3` thật khi kiểm tra lỗi import: 10/10 tài khoản đã xác nhận, đăng nhập bình thường.
+     - Lần này không có bản sao trước migration riêng, vì chỉ có thêm cột và bảng.
+2. **Điều khoản và quyền riêng tư (A2)**
+   - Trang mới `/chinh-sach` (`frontend/legal.html`), viết đủ bằng tiếng Việt và tiếng Anh, theo đúng cách hệ thống đang hoạt động:
+     - dữ liệu được lưu;
+     - mục đích sử dụng;
+     - việc gửi nội dung tới Google Gemini;
+     - cookie;
+     - quyền tải về và xóa dữ liệu ở Hồ sơ → Dữ liệu;
+     - bảng xếp hạng mặc định ẩn danh.
+   - Form đăng ký có ô **"Tôi đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư"**. Backend từ chối với mã `TERMS_REQUIRED` khi chưa đồng ý, và lưu phiên bản điều khoản (`TERMS_VERSION`) cùng thời điểm đồng ý.
+   - Trang đăng nhập và trang giới thiệu có link tới trang này.
+   - Test cũ gửi yêu cầu đăng ký được thêm `accept_terms` (đây là dữ liệu đầu vào mới bắt buộc, kỳ vọng của test giữ nguyên). Test giao diện thì tick ô đồng ý.
+3. **Đóng gói triển khai (A3)**
+   - `Dockerfile`: người dùng không phải root, dữ liệu nằm trong volume `/var/lib/careeradapt`, mặc định `CAREERADAPT_ENV=production`, có health check.
+   - `.dockerignore`: chặn `.env`, CSDL, bản sao lưu và nhật ký, không cho lọt vào image.
+   - `docker-compose.yml` gồm ba dịch vụ:
+     - `app`: chỉ đọc, `no-new-privileges`, bỏ mọi capability, không mở cổng ra ngoài;
+     - `proxy`: Caddy, HTTPS tự động;
+     - `backup`: sao lưu mỗi ngày.
+   - `deploy/Caddyfile`.
+   - `.env.example` thêm tên miền, SMTP, nhật ký, Sentry và sao lưu.
+   - Hướng dẫn đầy đủ trong `docs/TRIEN_KHAI.md`: cả cách chạy bằng systemd, khôi phục dữ liệu và danh sách kiểm tra trước khi mở.
+4. **Sao lưu (A4)**
+   - `scripts/backup.py` sao lưu hai CSDL bằng cơ chế backup trực tuyến của SQLite (chỉ đọc bản đang chạy) và tệp chỉnh sửa ngân hàng câu hỏi.
+   - Mỗi bản có `manifest.json` ghi số dòng và SHA-256, được mở lại để chạy `PRAGMA integrity_check`.
+   - Bản lỗi bị đổi tên thành `*.FAILED` và lệnh trả mã 1.
+   - `--verify` kiểm tra lại một bản đã có; `--every-hours` chạy định kỳ. Bản cũ hơn số ngày giữ bị xóa, nhưng luôn giữ bản mới nhất.
+   - `--restore <thư mục> --yes`:
+     - chỉ khôi phục bản đạt `--verify`;
+     - lưu dữ liệu hiện tại thành bản sao lưu mới trước khi ghi đè, nên có thể hoàn tác;
+     - ghi bằng cơ chế backup của SQLite, nên không phải xóa tệp `-wal` hay `-shm`.
+   - Thư mục `backups/` và `logs/` được thêm vào `.gitignore`.
+5. **Nhật ký và báo lỗi (A5)**
+   - `backend/observability.py`: mọi phản hồi có `X-Request-ID`.
+   - Lỗi ngoài dự kiến được ghi kèm mã và vết lỗi. Người dùng chỉ thấy thông báo ngắn có mã, không thấy chi tiết bên trong.
+   - Khi đặt `CAREERADAPT_LOG_DIR`, nhật ký ghi ra `careeradapt.log` (xoay vòng 5 MB, giữ 10 tệp).
+   - Có thể gửi lỗi tới Sentry nếu đặt `SENTRY_DSN` và cài thêm `sentry-sdk`; không gửi cookie, header đăng nhập hay IP. Không có gói mới nào bị bắt buộc.
+   - Thêm `GET /health/ready`: 503 khi không đọc được một trong hai CSDL.
+6. **Học liệu (A6):** API học liệu cho học viên bỏ `source_note`, và thẻ học liệu không còn hiện ghi chú của người duyệt. Trang quản trị vẫn thấy ghi chú đó.
+
+**Kiểm chứng:**
+- **Test mới:**
+  - `tests/test_v587_public_ready.py` (12 test): đồng ý điều khoản, xác nhận email bật và tắt, liên kết dùng một lần, chỉ liên kết mới nhất dùng được, gửi lại không lộ tài khoản, giới hạn gửi lại, đặt lại mật khẩu cũng xác nhận email, tài khoản quản trị, migration trên CSDL kiểu cũ (chạy hai lần không đổi gì), trang `/chinh-sach`, học liệu không còn ghi chú.
+  - `tests/test_v587_operations.py` (12 test): mã yêu cầu, lỗi 500 có ghi nhật ký mà không lộ chi tiết, nhật ký ra tệp, readiness, kiểm tra sức khỏe qua địa chỉ nội bộ, sao lưu và verify, bản lỗi bị đánh dấu, xóa bản cũ, khôi phục có thể hoàn tác, bản hỏng không bao giờ được khôi phục, tệp Docker không chứa bí mật.
+  - Test sao lưu phát hiện một lỗi thật trên Windows: kết nối SQLite chưa đóng giữ khóa tệp. Đã sửa bằng `closing()`.
+- **Edge thật trên bản sao dữ liệu,** bật bắt buộc xác nhận email:
+  - Chưa tick ô đồng ý thì không tạo tài khoản và không gửi mail nào.
+  - Tạo tài khoản → 1 email xác nhận. Đăng nhập bị chặn kèm thông báo. Gửi lại → email thứ 2, nút khóa tạm.
+  - Mở liên kết → "Đã xác nhận email" → đăng nhập vào `/app`. Mở lại liên kết cũ thì báo hết hạn.
+  - `/chinh-sach` đúng ở 1440 px và 390 px, cả hai ngôn ngữ, không cuộn ngang, link `#quyen-rieng-tu` cuộn đúng chỗ.
+  - Trang Học liệu không còn ghi chú. `/health/ready` báo cả hai CSDL ok.
+  - Không lỗi console.
+- **Sao lưu chạy trên dữ liệu thật** (chỉ đọc, vào thư mục tạm), và `--verify` đạt:
+  - 26 lượt quy trình, 25 kết quả cuối, 88 hội thoại AI;
+  - 10 tài khoản.
+- **Chạy thật bằng Docker Desktop.** Dùng tệp env thử riêng, không đụng `.env`; `localhost` qua HTTPS cổng 8443:
+  - **Image:**
+    - không có `.env`, không có CSDL hay dữ liệu học viên;
+    - chạy bằng người dùng `careeradapt` (uid 10001), không phải root.
+  - **Dịch vụ:** cả ba chạy. `app` ở trạng thái healthy, Caddy tự cấp chứng chỉ, và dịch vụ sao lưu tạo bản đầu tiên ngay khi khởi động.
+  - **Qua HTTPS:**
+    - `/login` trả 200;
+    - `/docs` trả 404 (đã tắt ở production);
+    - HTTP chuyển sang HTTPS;
+    - có HSTS và `X-Request-ID`;
+    - gọi thẳng app bằng tên miền lạ thì bị từ chối 400.
+  - **Edge qua HTTPS:**
+    - Đăng ký có tick đồng ý. Chưa xác nhận email thì không đăng nhập được, và gửi lại email hoạt động.
+    - Thiếu SMTP thì máy chủ ghi lỗi "no email was sent" và không in liên kết ra đâu cả.
+    - Quản trị viên tạo bằng `docker exec … backend.create_admin` đăng nhập được, vào được trang Quản trị.
+    - Cookie có tiền tố `__Host-`, cờ `Secure` và `SameSite=Strict`; cookie phiên có thêm `HttpOnly`.
+    - Lưu hồ sơ (PATCH) qua proxy trả 200, tức kiểm tra Origin và CSRF đúng sau proxy.
+    - Không lỗi console.
+  - **Nhật ký:** `careeradapt.log` được ghi vào volume. Kiểm tra nội dung: không chứa liên kết xác nhận, mã đặt lại mật khẩu hay mật khẩu.
+  - **Diễn tập khôi phục:**
+    1. Sao lưu, rồi tạo thêm một tài khoản.
+    2. Dừng máy chủ, chạy `--restore`, khởi động lại.
+    3. Kết quả: tài khoản tạo sau bản sao lưu đã biến mất, dữ liệu đúng như lúc sao lưu, `/health/ready` báo ok.
+- **Lỗi tìm ra khi chạy Docker thật, đã sửa:**
+  1. Khi đặt `CAREERADAPT_ALLOWED_HOSTS`, kiểm tra sức khỏe của container (gọi `127.0.0.1`) và của Caddy (gọi `app:8000`) bị chặn 400, nên máy chủ không bao giờ được coi là sẵn sàng.
+     - Nay riêng `GET /health` và `GET /health/ready` trả lời mọi tên miền; hai đường này không trả dữ liệu người dùng.
+     - Có test riêng cho lỗi này.
+  2. Container sao lưu thừa hưởng health check web của image nên luôn báo "unhealthy". Đã tắt cho riêng dịch vụ này.
+  3. Sau khi khôi phục, Caddy mất tới 30 giây mới chuyển yêu cầu vào lại. Đã rút nhịp kiểm tra xuống 10 giây.
+  4. `docker-compose.yml` nay cho chọn tệp env (`CAREERADAPT_ENV_FILE`) và cổng (`CAREERADAPT_HTTP_PORT`, `CAREERADAPT_HTTPS_PORT`) để chạy thử trên một máy. Mặc định vẫn là `.env` với cổng 80 và 443.
+- Dữ liệu thử trong Docker đã được xóa bằng `docker compose -p catest down -v`.
+- **Chưa kiểm được:** gửi mail qua SMTP thật, vì chưa có tài khoản SMTP. Việc này đã có trong danh sách kiểm tra của `docs/TRIEN_KHAI.md`.
+- Toàn bộ bộ test: 1386 passed, 10 skipped, 1 failed trong 12 phút 35 giây. Test bị lỗi là test_proxy_and_hosts: test cũ dùng /health để thử chặn tên miền lạ, trong khi 5.87 cố ý cho /health trả lời mọi tên miền. Test đã được sửa để thử chặn bằng /api và /login, giữ nguyên mục đích, và thêm kiểm tra /health; chạy lại cả file đạt 2/2.
+
+**Việc nhóm cần làm trước khi mở:**
+- Điền email liên hệ thật vào `frontend/legal.html` (chỗ đánh dấu `data-legal-contact`).
+- Có tài khoản SMTP và tên miền, rồi chạy `docker compose` trên máy chủ thật (đã chạy thử được trên máy phát triển).
+- Tài khoản có từ trước chưa có bản ghi đồng ý điều khoản. Nếu muốn, sau này có thể thêm bước đề nghị đồng ý khi họ đăng nhập.

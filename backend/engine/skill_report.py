@@ -33,7 +33,8 @@ LEVEL_SIGNALS: dict[str, dict[int, tuple[str, ...]]] = {
         3: ("data pipeline", "etl", "great expectations", "data contract", "automated test", "kiem thu tu dong", "constraint", "data governance", "monitoring"),
     },
     "PYTHON": {
-        1: ("python", "pandas", "read_csv", "jupyter", "notebook"),
+        # "python" alone is general programming; level 1 is Python for data (see PYTHON_DATA_CONTEXT).
+        1: ("pandas", "read_csv", "jupyter", "notebook", "dataframe", "csv"),
         2: ("groupby", "pivot", "merge", "numpy", "datetime", "apply(", "lambda", "matplotlib", "seaborn"),
         3: ("vectoriz", "scikit", "sklearn", "airflow", "unit test", "pytest", "package", "module", "api", "automation", "tu dong hoa"),
     },
@@ -48,6 +49,16 @@ LEVEL_SIGNALS: dict[str, dict[int, tuple[str, ...]]] = {
         3: ("published", "xuat ban", "training", "dao tao", "mentor", "workshop", "documentation", "tai lieu huong dan", "led", "lanh dao"),
     },
 }
+# Words that show the learner wrote about a skill without showing a level. The skill is then declared at
+# level 0 ("Chưa biết") instead of being left out, and the learner adjusts it (5.66).
+MENTIONS: dict[str, tuple[str, ...]] = {
+    "PYTHON": ("python",),
+    "SQL": ("sql",),
+    "STATISTICS": ("xac suat", "probability"),
+    "DATA_VIZ": ("power bi", "tableau", "excel"),
+}
+# "python" counts as level 1 only beside a data word in the same sentence ("dùng Python phân tích dữ liệu").
+PYTHON_DATA_CONTEXT = ("du lieu", "data", "phan tich", "analysis", "analytics", "excel", "bang tinh")
 PRODUCT_MARKERS = ("project", "du an", "san pham", "product", "built", "xay dung", "developed", "phat trien", "dashboard", "report", "bao cao", "github", "portfolio", "khoa luan", "thesis", "capstone")
 YEARS_PATTERN = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:\+\s*)?(?:years?|nam)\b")
 
@@ -82,9 +93,17 @@ def analyze_experience(text: str, skills_catalog: list[dict]) -> dict:
         evidence: list[str] = []
         terms: set[str] = set()
         level_hits: dict[int, int] = {}
+        mentioned = False
         for original, norm in normalized:
+            mention_hits = [term for term in MENTIONS.get(skill_code, ()) if _contains(norm, term)]
+            if mention_hits:
+                mentioned = True
+                if original not in evidence and len(evidence) < 4:
+                    evidence.append(original[:220])
             for level, signals in levels.items():
                 hits = [signal for signal in signals if _contains(norm, signal)]
+                if skill_code == "PYTHON" and level == 1 and mention_hits and any(_contains(norm, word) for word in PYTHON_DATA_CONTEXT):
+                    hits.append("python")
                 if hits:
                     # Count distinct signals, not sentences: one rich sentence can be strong evidence.
                     new_hits = [hit for hit in hits if hit not in terms]
@@ -105,7 +124,8 @@ def analyze_experience(text: str, skills_catalog: list[dict]) -> dict:
             "skill_code": skill_code,
             "skill_name": names[skill_code],
             "suggested_level": suggested,
-            "detected": suggested > 0,
+            # Declared when the text speaks of the skill at all, even with no level shown (then level 0).
+            "detected": suggested > 0 or mentioned or bool(terms),
             "matched_terms": sorted(terms)[:8],
             "evidence": evidence,
         })

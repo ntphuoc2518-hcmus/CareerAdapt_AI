@@ -6,7 +6,7 @@ Hệ thống hiện hỗ trợ đầy đủ nghề Data Analyst. Backend Develop
 
 # Bài kiểm tra
 
-Mỗi kỹ năng JD yêu cầu có đúng một câu hỏi, nên bài có từ 1 đến 5 câu. Độ khó của câu theo mức tự khai: mức 0 và 1 nhận câu Cơ bản, mức 2 nhận câu Trung bình, mức 3 nhận câu Khó. Mỗi quy trình chỉ có một lượt làm bài. Đồng hồ chạy trên máy chủ, câu trả lời được tự lưu, bài bị khóa sau khi nộp. Rời màn hình đến lần thứ ba thì bài tự nộp.
+Mỗi kỹ năng có trọng số trong JD có đúng một câu hỏi. Độ khó của câu theo mức JD yêu cầu, không theo mức tự khai: JD yêu cầu mức 1 thì câu Cơ bản, mức 2 thì câu Trung bình, mức 3 thì câu Khó. Trước khi bắt đầu, người học xem được bài gồm những kỹ năng nào, loại bài, độ khó và thời gian, nhưng không xem được đề. Mỗi quy trình chỉ có một lượt làm bài. Đồng hồ chạy trên máy chủ, câu trả lời được tự lưu, bài bị khóa sau khi nộp. Rời màn hình đến lần thứ ba thì bài tự nộp.
 
 Trợ lý AI không hoạt động trong lúc làm bài kiểm tra.
 

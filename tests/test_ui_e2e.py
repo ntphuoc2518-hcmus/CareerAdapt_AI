@@ -109,6 +109,8 @@ def signed_in_state(server, browser, tmp_path_factory):
     page.fill("#register-email", EMAIL)
     page.fill("#register-password", PASSWORD)
     page.fill("#register-confirm", PASSWORD)
+    # 5.87: no account without agreeing to the terms and privacy policy.
+    page.check("#register-terms")
     page.click("#register-form button[type=submit]")
     page.wait_for_selector("#login-form:not([hidden])")
     assert page.input_value("#login-email") == EMAIL
@@ -116,6 +118,15 @@ def signed_in_state(server, browser, tmp_path_factory):
     page.click("#login-form button[type=submit]")
     page.wait_for_url("**/app**")
     expect(page.locator("#page-title")).to_have_text("Bảng điều khiển")
+    # 5.68: a new learner first sees the beginner's tour; skipping it is remembered, so later tests start without it.
+    expect(page.locator(".tour-card")).to_be_visible()
+    expect(page.locator(".tour-card h2")).to_have_text("Chào mừng bạn đến với CareerAdapt AI")
+    page.click('.tour-card [data-tour="close"] >> text=Bỏ qua')
+    expect(page.locator(".tour-root")).to_have_count(0)
+    page.reload()
+    expect(page.locator("#page-title")).to_have_text("Bảng điều khiển")
+    page.wait_for_timeout(1500)
+    expect(page.locator(".tour-root")).to_have_count(0)
     assert watched.errors == []
     state = tmp_path_factory.mktemp("ui-state") / "state.json"
     context.storage_state(path=str(state))
@@ -554,6 +565,32 @@ def test_the_ai_bubble_types_waits_folds_and_hides_one_suggestion(app):
     assert app.errors == []
 
 
+# Runs before the test below: that one leaves a practice test open, which pauses the Assistant and its bubble.
+
+def test_the_ai_bubble_folds_instead_of_vanishing_and_waits_on_a_hidden_tab(app):
+    """5.73: the bubble stays 30 s after its words, then folds into the "Gợi ý" chip rather than going; its part scrolled
+    away folds it too; while the tab is hidden the countdown stops, so a suggestion is never lost unread."""
+    page = app.open("/app#/resources")
+    wait_ready(page)
+    page.locator("#view .grid-2 > .card").first.scroll_into_view_if_needed()
+    moment = page.locator(".ai-moment")
+    expect(moment).to_have_count(1, timeout=8000)
+    expect(moment).to_have_class(re.compile(r"\bis-said\b"), timeout=6000)
+    # A hidden tab holds the countdown.
+    page.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'))")
+    expect(moment).to_have_class(re.compile(r"\bis-held\b"))
+    page.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange'))")
+    expect(moment).not_to_have_class(re.compile(r"\bis-held\b"))
+    # Its part scrolled far away: after a moment the bubble folds into the chip, it does not disappear.
+    page.mouse.move(800, 500)
+    page.mouse.wheel(0, 4000)
+    expect(moment).to_have_class(re.compile(r"\bis-min\b"), timeout=6000)
+    expect(moment.locator(".ai-moment-dock")).to_be_visible()
+    moment.locator(".ai-moment-dock").click()
+    expect(moment).not_to_have_class(re.compile(r"\bis-min\b"))
+    assert app.errors == []
+
+
 def test_no_ai_moment_comes_while_a_test_is_on_screen(app):
     page = app.open("/app#/tests")
     wait_ready(page)
@@ -702,3 +739,10 @@ def test_the_sign_in_robot_changes_its_expression_with_what_happens(server, brow
     # Only the refused sign-in itself may be reported; no script or policy error.
     assert [error for error in watched.errors if "401" not in error] == []
     context.close()
+
+
+def test_the_ai_bubble_timing_constants():
+    source = (Path(__file__).resolve().parents[1] / "frontend" / "js" / "companion.js").read_text(encoding="utf-8")
+    assert "const STAY_MS = 30000;" in source and "const AWAY_MS = 3000;" in source and "const MIN_RESUME_MS = 12000;" in source
+    assert "setTimeout(() => minimize(true), current.left)" in source  # time up folds, never removes
+    assert 'document.addEventListener("visibilitychange", current.onVisibility)' in source

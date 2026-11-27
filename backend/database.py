@@ -215,7 +215,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_usage_time ON ai_usage_traces(created_at);
 
 # Learning Roadmap 2.0: study time, review cycles, practice and the final assessment. All tables are new,
 # so no existing row is touched. Study time and assessment results are kept in separate tables on purpose.
-ROADMAP_SCHEMA_VERSION = 1
+ROADMAP_SCHEMA_VERSION = 2  # 2 (5.71): lesson_notes and resource_marks, both new tables
 ROADMAP_SCHEMA = """
 CREATE TABLE IF NOT EXISTS lesson_plans (
     plan_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, activity_id TEXT NOT NULL, review_cycle_days INTEGER NOT NULL,
@@ -245,8 +245,19 @@ CREATE TABLE IF NOT EXISTS final_attempts (
 -- At most one final assessment in progress per account.
 CREATE UNIQUE INDEX IF NOT EXISTS ux_final_open ON final_attempts(user_id) WHERE status IN ('IN_PROGRESS', 'SUBMITTED', 'GRADING');
 CREATE INDEX IF NOT EXISTS idx_final_user ON final_attempts(user_id, started_at);
+-- 5.71: the learner's own notes on a lesson, and the approved resources they marked as studied. Neither is evidence.
+CREATE TABLE IF NOT EXISTS lesson_notes (
+    note_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, activity_id TEXT NOT NULL, body TEXT NOT NULL,
+    updated_at TEXT NOT NULL, archived_by_run TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_lesson_note ON lesson_notes(user_id, activity_id) WHERE archived_by_run IS NULL;
+CREATE TABLE IF NOT EXISTS resource_marks (
+    mark_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, activity_id TEXT NOT NULL, resource_id TEXT NOT NULL,
+    marked_at TEXT NOT NULL, archived_by_run TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_resource_mark ON resource_marks(user_id, activity_id, resource_id) WHERE archived_by_run IS NULL;
 """
-ROADMAP_ARCHIVABLE_TABLES = ("lesson_plans", "study_sessions", "practice_attempts", "final_attempts")
+ROADMAP_ARCHIVABLE_TABLES = ("lesson_plans", "study_sessions", "practice_attempts", "final_attempts", "lesson_notes", "resource_marks")
 
 # Rows a reset takes out of the learner's view. They stay, tagged with the run that archived them.
 ARCHIVABLE_TABLES = ("history_events", "target_versions", "skill_evidence", "roadmap_versions", "progress_records")
@@ -258,6 +269,7 @@ USER_TABLES = (
     ("micro_assessments", "user_id"), ("reminder_jobs", "user_id"), ("reminder_preferences", "user_id"),
     ("career_runs", "user_id"), ("exam_attempts", "user_id"), ("ai_conversations", "user_id"), ("ai_usage_traces", "user_id"),
     ("lesson_plans", "user_id"), ("study_sessions", "user_id"), ("practice_attempts", "user_id"), ("final_attempts", "user_id"),
+    ("lesson_notes", "user_id"), ("resource_marks", "user_id"),
 )
 SUBMISSION_TABLES = ("submission_answers", "test_case_results", "rubric_scores", "ai_feedback_traces")
 

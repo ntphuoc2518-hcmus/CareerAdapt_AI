@@ -20,6 +20,7 @@ import { renderContribute } from "./pages/contribute.js";
 import { initEffects } from "./effects.js";
 import { initLayout } from "./layout.js";
 import { companionRoute } from "./companion.js";
+import { closeTour, initTour, maybeAutoStartTour } from "./tour.js";
 
 const NAV = [
     ["Tổng quan", [["#/", "Bảng điều khiển", "dashboard"]]],
@@ -138,6 +139,7 @@ async function route(event) {
     const path = (window.location.hash.slice(1) || "/").split("?")[0];
     const moved = MOVED[path] || (path.startsWith("/assess/") || path.startsWith("/target/") ? "/process" : null);
     if (moved) { window.location.replace(`#${moved}`); return; }
+    closeTour();
     app.cleanup?.();
     app.cleanup = null;
     app.actions = {};
@@ -265,6 +267,7 @@ async function start() {
     initAssistant();
     initBell();
     initEffects();
-    route();
+    initTour();
+    route().then(maybeAutoStartTour);
 }
 start();

@@ -21,6 +21,34 @@ from backend.store import store
 
 STEPS = ("SKILLS", "JD", "EXAM", "RESULT", "ROADMAP", "DONE")
 STEP_LABELS = {"SKILLS": "Báo cáo kỹ năng", "JD": "Chọn JD", "EXAM": "Bài kiểm tra", "RESULT": "Kết quả", "ROADMAP": "Lộ trình", "DONE": "Hoàn tất"}
+# 5.69: the official description of each step, as the screens implement it. The Assistant explains the process from
+# this (a read-only tool), so its answer follows the system itself and changes when the system changes.
+STEP_GUIDE = {
+    "SKILLS": {"purpose": "Cho hệ thống biết bạn tự đánh giá mình ở mức nào với từng kỹ năng của nghề.",
+               "how": ["Chọn mức 0 đến 3 cho từng kỹ năng bằng cách chọn mô tả đúng nhất, hoặc dán mô tả kinh nghiệm hay tải CV (PDF, DOCX, TXT, tối đa 2 MB) để hệ thống gợi ý mức kèm câu trích làm căn cứ.",
+                       "Cho biết bạn đã dùng kỹ năng ở đâu (chưa dùng, trên lớp, đồ án, dự án thật); hệ thống nhắc khi mức chọn và nơi dùng không khớp."],
+               "note": "Mức tự khai chỉ để tham khảo và để so sánh về sau, không phải bằng chứng hay điểm số."},
+    "JD": {"purpose": "Chọn công việc bạn nhắm tới; bài kiểm tra và lộ trình sẽ bám theo các yêu cầu của JD này.",
+           "how": ["Chọn một JD Data Analyst đã được duyệt trong thư viện; mỗi JD hiện mức đáp ứng ước tính theo mức bạn tự khai.",
+                   "Hoặc dán hay tải JD của công ty bạn muốn ứng tuyển (tối đa 5 MB); hệ thống tách các yêu cầu kỹ năng để bạn kiểm tra, giữ hoặc loại từng dòng rồi xác nhận."],
+           "note": "Mức và trọng số kỹ năng lấy từ cấu hình đã duyệt, không suy từ câu chữ JD."},
+    "EXAM": {"purpose": "Đo trình độ thật của bạn với các kỹ năng JD yêu cầu.",
+             "how": ["Trước khi bắt đầu, bạn xem được bài gồm những kỹ năng nào, loại bài (SQL, Python hay viết), độ khó và thời gian.",
+                     "Mỗi kỹ năng JD yêu cầu có một bài; độ khó theo mức JD yêu cầu, không theo mức bạn tự khai."],
+             "note": "Chỉ làm một lần, đồng hồ không dừng, không gợi ý, không dùng AI hay tài liệu; rời tab bị ghi nhận và đến lần thứ 3 bài tự nộp; hết giờ hệ thống tự nộp. Trợ lý tạm dừng trong lúc làm bài."},
+    "RESULT": {"purpose": "Biết chính xác mình đang ở đâu so với JD.",
+               "how": ["Bộ kiểm tra chấm bài theo đáp án và rubric, cho điểm trên thang 100, kết luận đạt hay chưa đạt và mức đã xác thực của từng kỹ năng.",
+                       "Xem lại từng câu, chỗ bị trừ điểm, khoảng cách với JD và so sánh mức tự khai với mức đã xác thực."],
+               "note": "Điểm do hệ thống chấm từ bài làm, AI không tự cho điểm. Từ đây lộ trình chỉ dùng mức đã xác thực."},
+    "ROADMAP": {"purpose": "Biến khoảng cách kỹ năng thành kế hoạch học theo tuần.",
+                "how": ["Nhập số giờ học mỗi tuần và số tuần mong muốn; hệ thống báo trước cần khoảng bao nhiêu giờ và cảnh báo nếu thời hạn không đủ.",
+                        "Hệ thống xếp bài học theo tuần, ưu tiên kỹ năng thiếu nhiều và tôn trọng thứ tự tiên quyết; mỗi bài kèm học liệu đã duyệt."],
+                "note": "Sau bước này quy trình hoàn tất và không sửa lại được."},
+    "DONE": {"purpose": "Học và theo dõi tiến bộ.",
+             "how": ["Mở Kế hoạch Career Adapt để xem kết quả, khoảng cách kỹ năng, xếp hạng và lương tham khảo, lộ trình từng tuần và tiến độ.",
+                     "Học từng bài, làm bài kiểm tra ngắn của bài học để xác nhận đã nắm; có thể đổi JD mục tiêu khi cần."],
+             "note": "Tiến độ đã xác minh chỉ tính các bài đã qua bài kiểm tra của bài học."},
+}
 CAREERS = (
     {"career_code": "DATA_ANALYST", "title": "Data Analyst", "status": "ACTIVE", "summary": "Đầy đủ dữ liệu, bài kiểm tra và lộ trình."},
     {"career_code": "BACKEND_DEVELOPER", "title": "Backend Developer", "status": "SIMULATED", "summary": "Giao diện mô phỏng định hướng sản phẩm. Chưa có dữ liệu và bài kiểm tra."},
