@@ -30,6 +30,8 @@ def environment(folder: Path) -> dict:
         "CAREERADAPT_STATE_PATH": str(folder / "no_legacy_state.json"), "CAREERADAPT_QUESTION_BANK_OVERRIDES_PATH": str(folder / "bank_overrides.json"),
         "CAREERADAPT_DEMO_AUTH": "true", "CAREERADAPT_ENV": "development", "CAREERADAPT_AUTO_LINK_CHECK": "false", "LLM_PROVIDER": "mock",
         "CAREERADAPT_USER_LOCK_WAIT": "60", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(ROOT),
+        # Never the developer's .env (real SMTP, Google keys, email verification): test servers stay isolated.
+        "CAREERADAPT_SKIP_DOTENV": "1",
     })
     return env
 

@@ -3135,3 +3135,52 @@ Mục tiêu: người học mở lộ trình là biết hôm nay cần học gì
   - Với Client ID giả: nút Google hiện ở hai tab; tạo tài khoản bằng Google mà chưa tick điều khoản thì bị chặn kèm thông báo; link bắt đầu chuyển tới `accounts.google.com`; các thông báo kết quả hiện đúng.
 - **Chưa kiểm được:** đăng nhập Google thật (cần OAuth Client của nhóm) và gửi email tóm tắt qua SMTP thật (cần tài khoản SMTP).
 - Toàn bộ bộ test: 1419 passed, 10 skipped, 1 failed trong 13 phút 15 giây. Test bị lỗi là test giao diện đếm số mục Quản trị; đã thêm hai mục mới vào danh sách của test, chạy lại các test quản trị đạt 3/3.
+
+## Bổ sung 28/11/2026 · Phiên bản 5.93.0: Rà soát bảo mật trước khi công khai
+
+**Yêu cầu:** rà bảo mật toàn hệ thống trước khi mở cho người khác dùng.
+
+**Phạm vi và kết quả:**
+
+| Hạng mục | Cách kiểm | Kết quả |
+|---|---|---|
+| Phân quyền | Test có sẵn gọi mọi route khi chưa đăng nhập, và gọi mọi route quản trị bằng tài khoản học viên | Đạt; chỉ các route công khai có chủ đích mới mở |
+| SQL injection | Rà mọi câu SQL ghép chuỗi | Đạt: chỉ ghép tên bảng hoặc cột cố định; dữ liệu người dùng luôn qua tham số `?` |
+| XSS | Rà chỗ chèn dữ liệu vào HTML | Đạt: `esc`/`safeUrl` ở mọi chỗ; câu trả lời AI được mã hóa trước khi định dạng; markdown qua DOMPurify; CSP `script-src 'self'` |
+| SSRF | `link_checker` | Đạt: chỉ gọi địa chỉ IP công khai và kiểm lại ở mỗi lần chuyển hướng. Còn khe DNS-rebinding nhỏ, chỉ quản trị viên nhập URL: ghi nhận, chưa sửa |
+| Tải tệp | Ảnh, PDF, DOCX | Đạt: có giới hạn dung lượng, số điểm ảnh, số trang và dung lượng sau giải nén |
+| Công cụ AI | `tool_registry` | Đạt: chỉ đọc, không nhận mã tài khoản từ AI, luôn gắn với người đang đăng nhập |
+| Phiên, CSRF, cookie, OAuth | Đọc code và test 5.87–5.92 | Đạt |
+
+**Lỗi tìm thấy và đã sửa:**
+1. **(Cao) Xóa dữ liệu bỏ sót các bảng của 5.89–5.91.** Sau khi học viên bấm "Xóa dữ liệu", **link hồ sơ công khai vẫn mở được** và góp ý vẫn còn.
+   - Đã thêm `feedback`, `public_profiles`, `reminder_emails` vào danh sách xóa.
+   - Test mới quét mọi bảng có cột `user_id`: bảng mới nào chứa dữ liệu người học mà chưa có trong danh sách xóa thì test báo lỗi. Test này cũng chính là cách phát hiện `security_events`.
+   - `security_events` được giữ có chủ đích làm nhật ký bảo mật (lần truy cập bị từ chối, thời điểm yêu cầu xóa). Điều này đã ghi rõ trong Chính sách quyền riêng tư.
+2. **(Trung bình) "Tải dữ liệu" thiếu nhiều thứ.** Nay có thêm: ghi chú bài học, thời gian học, thiết lập và lịch nhắc, góp ý, lịch sử link chia sẻ (không có mã link), nhật ký email.
+3. **(Trung bình) Không xóa được tài khoản.**
+   - Hồ sơ → Dữ liệu có thêm nút **Xóa tài khoản**: hỏi xác nhận, rồi phải nhập lại email.
+   - Thao tác xóa dữ liệu học tập rồi xóa tài khoản. Phiên đăng nhập, link đặt lại mật khẩu, link xác nhận và ảnh đại diện bị xóa theo nhờ ràng buộc ON DELETE CASCADE.
+   - Tài khoản quản trị không tự xóa được ở đây, để hệ thống không bị mất quản trị viên.
+4. **(Trung bình) Tài khoản cũ chưa từng đồng ý điều khoản.**
+   - Học viên có `terms_version` khác phiên bản hiện tại sẽ gặp hộp **Điều khoản và quyền riêng tư**. Hộp không tắt được bằng Esc, bấm nền hay chuyển trang; chỉ chọn được **Tôi đồng ý** hoặc **Đăng xuất**.
+   - `TERMS_VERSION` nâng lên `2026-11-28.2`, vì chính sách thêm hai nội dung: xóa tài khoản và giữ nhật ký bảo mật. Mọi học viên sẽ được hỏi lại một lần.
+5. **(Trung bình) Máy chủ do test khởi động đọc `.env` thật của người phát triển.**
+   - Phát hiện khi chạy toàn bộ bộ test 5.93: 41 test giao diện lỗi ở bước chuẩn bị. Tiến trình máy chủ test không phải pytest nên tự nạp `.env`, nhận luôn cấu hình SMTP thật và "bắt buộc xác nhận email". Vì vậy học viên thử nghiệm không đăng nhập được, và máy chủ test có thể đã gửi email xác nhận qua SMTP thật tới các địa chỉ `@example.com`. Các địa chỉ này không nhận thư, nên tối đa chỉ sinh thư báo không gửi được.
+   - Sửa: `config.py` bỏ qua `.env` khi có `CAREERADAPT_SKIP_DOTENV=1`, và cả ba chỗ khởi động tiến trình trong test đều đặt biến này. Có test riêng kiểm tra.
+
+**Kiểm chứng:**
+- `tests/test_v593_security.py`, 8 test:
+  - mọi bảng có `user_id` đều được xóa (trừ ba bảng có lý do);
+  - xóa dữ liệu làm link hồ sơ công khai ngừng;
+  - xuất dữ liệu đủ các mục;
+  - xóa tài khoản: nhập sai email bị từ chối; nhập đúng thì xóa tài khoản, mất phiên, link ngừng và không đăng nhập lại được;
+  - quản trị viên không tự xóa được;
+  - đồng ý điều khoản;
+  - hộp đồng ý bị khóa;
+  - máy chủ test không đọc `.env`.
+- Edge trên bản sao dữ liệu:
+  - Tài khoản cũ thấy hộp đồng ý; nhấn Esc, bấm nền hay chuyển trang thì hộp vẫn còn; bấm Tôi đồng ý thì phiên bản cập nhật và tải lại trang không hỏi nữa.
+  - Xóa tài khoản: nhập sai email thì báo không khớp; nhập đúng thì về `/login`, `/auth/me` trả 401.
+- Toàn bộ bộ test: 1428 passed, 10 skipped (12 phút 24 giây), chạy sau khi sửa lỗi cách ly test.
+- **Chưa làm:** kiểm tra lỗ hổng của thư viện (`pip-audit`), vì công cụ chưa có trong môi trường và quy định không tự thêm thư viện. Nhóm nên chạy `pip install pip-audit && pip-audit -r requirements.lock` trên máy chủ trước khi mở.

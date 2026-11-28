@@ -1,5 +1,5 @@
 /** App entry: session, navigation, hash router and event delegation. */
-import { api, app, closeModal, errorView, loadingView, setBar, setSubnav, setView, toast, withBusy, refreshAvatar, esc } from "./core.js";
+import { api, app, closeModal, errorView, loadingView, openModal, setBar, setSubnav, setView, toast, withBusy, refreshAvatar, esc } from "./core.js";
 import { assistantRoute, initAssistant } from "./assistant.js";
 import { icon } from "./icons.js";
 import { reminderAction, reminderState, reminderTitle } from "./reminders.js";
@@ -118,6 +118,29 @@ function setBell(open) {
     panel.hidden = !open;
     document.getElementById("bell").setAttribute("aria-expanded", String(open));
     if (open) { drawBell(); refreshBell(); }
+}
+
+/** 5.93: a learner account that has not accepted the current terms (made before 5.87, or the terms changed) is asked
+ *  once. Until they accept, the dialog stays; they can read the terms or sign out instead. */
+function askTermsIfNeeded() {
+    const user = app.user;
+    if (!user || user.role !== "student" || !user.terms_current || user.terms_version === user.terms_current) return;
+    openModal(`<div class="stack terms-ask"><h2 class="h-ic">${icon("shield")}<span>Điều khoản và quyền riêng tư</span></h2>
+        <p>Để tiếp tục dùng CareerAdapt AI, hãy đọc và đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư. Văn bản nói rõ dữ liệu nào được lưu, dùng để làm gì và cách bạn tải về hoặc xóa.</p>
+        <p><a href="/chinh-sach" target="_blank" rel="noopener">Đọc Điều khoản và Chính sách quyền riêng tư</a></p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-terms-out>Đăng xuất</button><button class="btn btn-primary" type="button" data-terms-ok>Tôi đồng ý</button></div></div>`);
+    const root = document.getElementById("modal-root");
+    // Not closable by Escape or the backdrop: the choice is accept or sign out.
+    root.dataset.locked = "true";
+    root.querySelector("[data-terms-ok]").addEventListener("click", async event => {
+        event.currentTarget.disabled = true;
+        const result = await api("/auth/me/accept-terms", { method: "POST" });
+        app.user = { ...app.user, ...result.user };
+        delete root.dataset.locked;
+        closeModal();
+        toast("Cảm ơn bạn đã đồng ý.", "good");
+    });
+    root.querySelector("[data-terms-out]").addEventListener("click", () => document.getElementById("logout")?.click());
 }
 
 function initBell() {
@@ -271,6 +294,7 @@ async function start() {
     initBell();
     initEffects();
     initTour();
+    askTermsIfNeeded();
     initFeedback();
     route().then(maybeAutoStartTour);
 }

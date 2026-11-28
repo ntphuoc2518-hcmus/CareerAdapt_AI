@@ -270,6 +270,8 @@ USER_TABLES = (
     ("career_runs", "user_id"), ("exam_attempts", "user_id"), ("ai_conversations", "user_id"), ("ai_usage_traces", "user_id"),
     ("lesson_plans", "user_id"), ("study_sessions", "user_id"), ("practice_attempts", "user_id"), ("final_attempts", "user_id"),
     ("lesson_notes", "user_id"), ("resource_marks", "user_id"),
+    # 5.93 (security review): group C data. Without these an erased learner's shared profile link kept working.
+    ("feedback", "user_id"), ("public_profiles", "user_id"), ("reminder_emails", "user_id"),
 )
 SUBMISSION_TABLES = ("submission_answers", "test_case_results", "rubric_scores", "ai_feedback_traces")
 

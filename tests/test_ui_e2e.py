@@ -43,6 +43,8 @@ def server(tmp_path_factory):
         "CAREERADAPT_DB": str(folder / "careeradapt.sqlite3"), "CAREERADAPT_ACCOUNTS_DB": str(folder / "accounts.sqlite3"),
         "CAREERADAPT_STATE_PATH": str(folder / "none.json"), "CAREERADAPT_QUESTION_BANK_OVERRIDES_PATH": str(folder / "bank.json"),
         "CAREERADAPT_ENV": "development", "CAREERADAPT_AUTO_LINK_CHECK": "false", "LLM_PROVIDER": "mock", "PYTHONIOENCODING": "utf-8",
+        # Never the developer's .env (real SMTP, Google keys, email verification): the test server stays isolated.
+        "CAREERADAPT_SKIP_DOTENV": "1",
     })
     port = free_port()
     # Server output goes to a file: an unread pipe fills up and freezes the server.
@@ -631,7 +633,8 @@ def admin_state(server, browser, tmp_path_factory):
     """An administrator created in the test server's own accounts database, then signed in through the real form."""
     folder = SERVER_DIRS["folder"]
     env = {key: value for key, value in os.environ.items() if not key.startswith("CAREERADAPT_")}
-    env.update({"CAREERADAPT_DB": str(folder / "careeradapt.sqlite3"), "CAREERADAPT_ACCOUNTS_DB": str(folder / "accounts.sqlite3"), "PYTHONIOENCODING": "utf-8"})
+    env.update({"CAREERADAPT_DB": str(folder / "careeradapt.sqlite3"), "CAREERADAPT_ACCOUNTS_DB": str(folder / "accounts.sqlite3"), "PYTHONIOENCODING": "utf-8",
+                "CAREERADAPT_SKIP_DOTENV": "1"})
     script = f"from backend.accounts import create_account; create_account({ADMIN_EMAIL!r}, {ADMIN_NAME!r}, {ADMIN_PASSWORD!r}, role='admin')"
     subprocess.run([sys.executable, "-c", script], cwd=ROOT, env=env, check=True, capture_output=True)
     context = browser.new_context(locale="vi-VN")

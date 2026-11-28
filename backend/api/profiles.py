@@ -344,7 +344,22 @@ def export_user_data(current_user: AuthenticatedUser = Depends(get_current_user)
         "roadmap_history": user_roadmap_history,
         "career_runs": store.db.query("SELECT run_id, career_code, status, step, created_at, completed_at, archived_at, payload FROM career_runs WHERE user_id = ?", (str(user_id),)),
         "assistant_conversations": [messages_of(user_id, item["conversation_id"]) for item in list_conversations(user_id)],
-        "audit_history": history
+        "audit_history": history,
+        # 5.93: what was missing from the export (security review).
+        **_more_exported(str(user_id)),
+    }
+
+
+def _more_exported(key: str) -> dict:
+    query = store.db.query
+    return {
+        "lesson_notes": query("SELECT activity_id, body, updated_at FROM lesson_notes WHERE user_id = ?", (key,)),
+        "study_sessions": query("SELECT activity_id, status, started_at, ended_at, accumulated_seconds FROM study_sessions WHERE user_id = ?", (key,)),
+        "reminder_preferences": (store.db.one("SELECT payload, updated_at FROM reminder_preferences WHERE user_id = ?", (key,)) or {}),
+        "reminders": query("SELECT kind, title, status, scheduled_at, updated_at FROM reminder_jobs WHERE user_id = ?", (key,)),
+        "feedback": query("SELECT kind, message, page, status, admin_note, created_at FROM feedback WHERE user_id = ?", (key,)),
+        "public_profile_links": query("SELECT created_at, revoked_at, show_full_name FROM public_profiles WHERE user_id = ?", (key,)),
+        "reminder_emails": query("SELECT local_date, items, status FROM reminder_emails WHERE user_id = ?", (key,)),
     }
 
 

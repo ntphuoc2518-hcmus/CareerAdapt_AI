@@ -4121,5 +4121,17 @@
 "Mỗi sáng có việc cần làm, bạn nhận một email (tối đa một email mỗi ngày).": "On mornings with something to do you get one email (at most one a day).",
 "Nhắc chỉ hiện trong ứng dụng, không gửi email.": "Reminders show in the app only; no email is sent.",
 "Đã bật email tóm tắt mỗi sáng.": "Morning email summary turned on.",
-"Đã tắt email tóm tắt.": "Email summary turned off."
+"Đã tắt email tóm tắt.": "Email summary turned off.",
+"Cảm ơn bạn đã đồng ý.": "Thank you for agreeing.",
+"Nhập lại email của tài khoản để xác nhận xóa:": "Type the account's email again to confirm the deletion:",
+"Toàn bộ dữ liệu học tập và tài khoản đăng nhập sẽ bị xóa, không khôi phục được. Link hồ sơ công khai (nếu có) ngừng hoạt động ngay.": "All your learning data and your sign-in account will be deleted and cannot be restored. Any public profile link stops working at once.",
+"Tôi đồng ý": "I agree",
+"Xóa dữ liệu học tập và cả tài khoản đăng nhập; không khôi phục được": "Delete your learning data and the sign-in account; this cannot be undone",
+"Xóa tài khoản": "Delete account",
+"Xóa vĩnh viễn tài khoản?": "Permanently delete the account?",
+"Điều khoản và quyền riêng tư": "Terms and privacy",
+"Để tiếp tục dùng CareerAdapt AI, hãy đọc và đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư. Văn bản nói rõ dữ liệu nào được lưu, dùng để làm gì và cách bạn tải về hoặc xóa.": "To keep using CareerAdapt AI, please read and agree to the Terms of use and Privacy policy. They explain what data is kept, what it is used for and how you can download or delete it.",
+"Đọc Điều khoản và Chính sách quyền riêng tư": "Read the Terms of use and Privacy policy",
+"Email nhập lại không khớp với tài khoản.": "The email you typed does not match the account.",
+"Tài khoản quản trị không tự xóa ở đây. Hãy nhờ một quản trị viên khác.": "An administrator account cannot delete itself here. Ask another administrator."
 }

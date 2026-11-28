@@ -523,6 +523,12 @@ def accept_terms(user_id: str, version: str) -> None:
         conn.execute("UPDATE accounts SET terms_version = ?, terms_accepted_at = ? WHERE id = ?", (version, now, user_id))
 
 
+def delete_account(user_id: str) -> bool:
+    """Remove the account row; sessions, reset and confirmation links and the picture go with it (ON DELETE CASCADE)."""
+    with closing(_connect()) as conn:
+        return conn.execute("DELETE FROM accounts WHERE id = ? AND role = 'student'", (user_id,)).rowcount > 0
+
+
 def revoke_session(token: str) -> None:
     with closing(_connect()) as conn:
         conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_digest(token),))

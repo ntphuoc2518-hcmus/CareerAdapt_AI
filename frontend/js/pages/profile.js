@@ -3,6 +3,7 @@
 import { api, avatarMarkup, confirmDialog, esc, fmtDate, fmtDateTime, formData, getLang, refreshAvatar, register, setView, toast, withBusy } from "../core.js";
 import { icon, tile } from "../icons.js";
 import { aiMomentsEnabled, clearMutedMoments, mutedMomentCount, setAiMoments } from "../companion.js";
+import { translateText } from "../translate.js";
 
 const KIND_LABELS = { MINI_TEST: "Mini-test đến hạn", ACTIVITY_DUE: "Hoạt động sắp đến hạn hoặc quá hạn", SCHEDULE: "Lịch không còn phù hợp" };
 const TABS = [["account", "Thông tin", "user"], ["goals", "Mục tiêu", "target"], ["preferences", "Nhắc nhở", "bell"], ["password", "Bảo mật", "lock"], ["data", "Dữ liệu", "shield"]];
@@ -85,7 +86,8 @@ function dataPanel(share) {
     return `<div class="pf-form">${heading("shield", "Dữ liệu cá nhân", "Bài nộp giữ tối đa 90 ngày; điểm và lịch sử vẫn còn")}
         ${shareBlock(share)}
         <div class="pf-data-row"><div>${tile("file", "brand", "tile-sm")}<div><strong>Tải dữ liệu</strong><span class="sub small">Toàn bộ dữ liệu của bạn, dạng JSON</span></div></div><button class="btn btn-secondary" type="button" data-act="export">Tải về</button></div>
-        <div class="pf-data-row is-danger"><div>${tile("alert", "bad", "tile-sm")}<div><strong>Xóa dữ liệu học tập</strong><span class="sub small">Hồ sơ, bài nộp, JD đã nhập; tài khoản vẫn còn</span></div></div><button class="btn btn-danger" type="button" data-act="erase">Xóa</button></div></div>`;
+        <div class="pf-data-row is-danger"><div>${tile("alert", "bad", "tile-sm")}<div><strong>Xóa dữ liệu học tập</strong><span class="sub small">Hồ sơ, bài nộp, JD đã nhập; tài khoản vẫn còn</span></div></div><button class="btn btn-danger" type="button" data-act="erase">Xóa</button></div>
+        <div class="pf-data-row is-danger"><div>${tile("alert", "bad", "tile-sm")}<div><strong>Xóa tài khoản</strong><span class="sub small">Xóa dữ liệu học tập và cả tài khoản đăng nhập; không khôi phục được</span></div></div><button class="btn btn-danger" type="button" data-act="delete-account">Xóa tài khoản</button></div></div>`;
 }
 
 function openTab(id) {
@@ -184,6 +186,16 @@ export async function renderProfile() {
                     refreshAvatar(result.user);
                     toast("Đã xóa ảnh đại diện.", "good");
                     renderProfile();
+                });
+            },
+            "delete-account": async element => {
+                if (!(await confirmDialog("Xóa vĩnh viễn tài khoản?", "Toàn bộ dữ liệu học tập và tài khoản đăng nhập sẽ bị xóa, không khôi phục được. Link hồ sơ công khai (nếu có) ngừng hoạt động ngay.", { confirmLabel: "Tiếp tục", danger: true }))) return;
+                // A native prompt is not part of the page, so its text is translated here.
+                const typed = window.prompt(translateText("Nhập lại email của tài khoản để xác nhận xóa:"));
+                if (typed === null) return;
+                await withBusy(element, async () => {
+                    await api("/auth/me", { method: "DELETE", body: { confirm_email: typed.trim() } });
+                    window.location.replace("/login");
                 });
             },
             erase: async element => {

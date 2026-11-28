@@ -249,6 +249,7 @@ export function openModal(html, { wide = false, drawer = false } = {}) {
 }
 export function closeModal() {
     const root = document.getElementById("modal-root");
+    if (root.dataset.locked === "true") return;
     const wasOpen = Boolean(root.firstElementChild);
     root.innerHTML = "";
     document.documentElement.classList.remove("has-modal");

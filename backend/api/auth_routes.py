@@ -51,6 +51,10 @@ class Registration(Credentials):
     accept_terms: bool = False
 
 
+class AccountDeletion(BaseModel):
+    confirm_email: str = Field(min_length=3, max_length=254)
+
+
 class EmailToken(BaseModel):
     token: str = Field(min_length=20, max_length=200)
 
@@ -144,6 +148,8 @@ def safe_user(account: dict) -> dict:
             "email_verified": profile.get("email_verified_at") is not None,
             "terms_version": profile.get("terms_version"),
             "terms_accepted_at": _iso(profile.get("terms_accepted_at")),
+            # 5.93: the page asks again when the accepted version is not the current one.
+            "terms_current": config.TERMS_VERSION,
         })
     return user
 
@@ -448,6 +454,43 @@ def reset_forgotten_password(body: PasswordReset):
         return problem
     if not reset_password(body.token, body.new_password):
         return _error(400, "RESET_TOKEN_INVALID", "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.")
+    return {"ok": True}
+
+
+@router.post("/me/accept-terms")
+def accept_current_terms(request: Request):
+    """5.93: an account made before the terms existed (or before they changed) accepts the current version."""
+    from backend.accounts import accept_terms
+
+    account = _session_account(request)
+    if account is None:
+        return _unauthenticated()
+    accept_terms(account["id"], config.TERMS_VERSION)
+    return {"user": safe_user(account)}
+
+
+@router.delete("/me")
+def delete_current_account(body: AccountDeletion, request: Request, response: Response):
+    """5.93: a learner deletes the account itself, after typing its email. Learning data goes first, then the account
+    and every session. Administrators cannot delete themselves here, so the system is never left without one."""
+    from backend.accounts import delete_account
+    from backend.store import store
+
+    account = _session_account(request)
+    if account is None:
+        return _unauthenticated()
+    if account["role"] != "student":
+        return _error(403, "ADMIN_ACCOUNT", "Tài khoản quản trị không tự xóa ở đây. Hãy nhờ một quản trị viên khác.")
+    if body.confirm_email.strip().casefold() != account["email"].casefold():
+        return _error(422, "CONFIRM_EMAIL_MISMATCH", "Email nhập lại không khớp với tài khoản.")
+    import uuid as _uuid
+
+    store.purge_user_data(_uuid.UUID(account["id"]))
+    delete_account(account["id"])
+    secure = cookie_is_secure()
+    response.delete_cookie(key=session_cookie_name(), path="/", secure=secure, httponly=True, samesite="strict")
+    response.delete_cookie(key=cookie_name(CSRF_COOKIE), path="/", secure=secure, httponly=False, samesite="strict")
+    response.headers["Cache-Control"] = "no-store"
     return {"ok": True}
 
 
