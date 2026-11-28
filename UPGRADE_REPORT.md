@@ -3184,3 +3184,40 @@ Mục tiêu: người học mở lộ trình là biết hôm nay cần học gì
   - Xóa tài khoản: nhập sai email thì báo không khớp; nhập đúng thì về `/login`, `/auth/me` trả 401.
 - Toàn bộ bộ test: 1428 passed, 10 skipped (12 phút 24 giây), chạy sau khi sửa lỗi cách ly test.
 - **Chưa làm:** kiểm tra lỗ hổng của thư viện (`pip-audit`), vì công cụ chưa có trong môi trường và quy định không tự thêm thư viện. Nhóm nên chạy `pip install pip-audit && pip-audit -r requirements.lock` trên máy chủ trước khi mở.
+
+## Bổ sung 28/11/2026 · Phiên bản 5.94.0: Tăng tốc trang Xếp hạng và lương
+
+**Yêu cầu:** tăng tốc trang Xếp hạng (trang chậm nhất trong lần kiểm tra tải ở 5.88).
+
+**Đo trước khi sửa:** CSDL trong bộ nhớ, N học viên có bài kiểm tra đã chấm, mức kỹ năng ngẫu nhiên.
+
+| N | Xếp thứ tự (`_ranked`) | Cả trang (`overview`) |
+|---|---|---|
+| 200 | 4,6 ms | 36 ms |
+| 1.000 | 185 ms | 359 ms |
+| 3.000 | 1.640 ms | 3.670 ms |
+
+**Nguyên nhân:** hạng của mỗi người được tính bằng cách đếm số người đứng trên, so với **từng người khác** (độ phức tạp O(n²)). Mỗi lần mở trang lại chạy phép tính này vài lần (theo bài đầu vào, theo năng lực hiện tại, và để tính thay đổi hạng).
+
+**Sửa:** danh sách vốn đã được sắp xếp theo (tổng mức, điểm), nên chỉ cần đi qua một lượt. Mỗi nhóm người cùng (tổng mức, điểm) nhận hạng bằng vị trí của người đầu nhóm cộng 1. Kết quả đúng như định nghĩa cũ, cả cách đánh hạng khi đồng điểm ("1, 2, 2, 4").
+
+- Không thêm bộ nhớ đệm, để bảng xếp hạng luôn tính từ dữ liệu mới nhất.
+- Không đổi dữ liệu, API hay giao diện.
+
+**Sau khi sửa** (cùng cách đo):
+
+| N | Xếp thứ tự | Cả trang |
+|---|---|---|
+| 200 | 0,4 ms | 12 ms |
+| 1.000 | 2,1 ms | 23 ms |
+| 3.000 | 7,5 ms | 57 ms (theo năng lực hiện tại: 89 ms) |
+
+Với 3.000 học viên, trang nhanh hơn khoảng 40–60 lần.
+
+**Kiểm chứng:**
+- `tests/test_v594_rank_speed.py` (3 test):
+  - hạng tính một lượt trùng với định nghĩa cũ trên 60 bộ dữ liệu ngẫu nhiên có nhiều người đồng điểm;
+  - đồng hạng thì nhảy hạng kế tiếp;
+  - 3.000 học viên xếp hạng dưới 0,5 giây.
+- Các test xếp hạng cũ (`test_insights.py`, `test_v586_rank.py`) vẫn đạt.
+- Toàn bộ bộ test: 1431 passed, 10 skipped (14 phút 27 giây).

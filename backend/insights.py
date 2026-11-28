@@ -100,8 +100,15 @@ def _ranked(population: list[dict], basis: str, skill: Optional[str]) -> list[di
         overall = person["exam_overall"] if basis == "exam" else (points // max(len(levels), 1) if not skill else points)
         entries.append({**person, "level_points": points, "max_points": maximum, "overall_level": min(int(overall), MAX_LEVEL), "levels": levels})
     entries.sort(key=lambda item: (-item["level_points"], -item["score"]))
-    for entry in entries:
-        entry["rank"] = 1 + sum(1 for other in entries if (other["level_points"], other["score"]) > (entry["level_points"], entry["score"]))
+    # Rank = 1 + how many are strictly ahead; ties share a place ("1, 2, 3, 3, 5"). On the sorted list that is the
+    # position where each run of equal (points, score) starts, so one pass is enough (5.94: was a comparison of every
+    # pair, about 1.6 s for 3,000 learners).
+    previous, start = None, 0
+    for position, entry in enumerate(entries):
+        key = (entry["level_points"], entry["score"])
+        if key != previous:
+            previous, start = key, position
+        entry["rank"] = start + 1
     return entries
 
 
