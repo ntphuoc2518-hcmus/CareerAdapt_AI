@@ -3934,3 +3934,52 @@ body.tour-open .ai-moment { visibility: hidden; }
 .hero-v2 .hero-state.hero-state-btn:hover { background: rgba(255, 255, 255, .2); }
 .hero-v2 .hero-state.hero-state-btn .ic { width: 15px; height: 15px; }
 .card-head > a.small { display: inline-flex; align-items: center; min-height: 28px; padding-inline: 4px; }
+
+/* 5.89: feedback dialog, admin feedback inbox and usage statistics. */
+.fb-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.fb-kind { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); cursor: pointer; }
+.fb-kind:has(input:checked) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); color: var(--brand); font-weight: var(--fw-semibold); }
+.fb-page { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.fb-history { border-top: 1px solid var(--border); padding-top: var(--sp-3); }
+.fb-history > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; font-weight: var(--fw-semibold); }
+.fb-list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.fb-item { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.fb-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fb-text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-answer { display: flex; gap: 6px; margin: 8px 0 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--good-bg); color: var(--text); }
+.fb-admin { display: flex; flex-direction: column; gap: 8px; }
+.fb-meta { margin: 0; overflow-wrap: anywhere; }
+.fb-answer-form { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.fb-admin-list { margin-top: var(--sp-3); }
+.st-tiles .adm-stat .ic { width: 18px; height: 18px; color: var(--brand); }
+.adm-stats.st-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.st-funnel { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.st-funnel li { display: grid; grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) 48px 110px; gap: 10px; align-items: center; }
+.st-bar { height: 12px; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; }
+.st-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+.st-funnel strong { text-align: right; font-variant-numeric: tabular-nums; }
+.st-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--sp-4); }
+.st-waiting { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.st-waiting li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.st-days { display: flex; align-items: flex-end; gap: 4px; height: 140px; margin: 0; padding: 0; list-style: none; }
+.st-days li { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 4px; height: 100%; min-width: 0; }
+.st-col { display: flex; flex: 1; align-items: flex-end; gap: 2px; width: 100%; }
+.st-col i { flex: 1; min-height: 2px; border-radius: 3px 3px 0 0; }
+.st-days small { color: var(--muted); font-size: var(--fs-xs); }
+:is(.st-col, .st-legend) i.is-new { background: var(--brand); }
+:is(.st-col, .st-legend) i.is-active { background: var(--good); }
+.st-legend { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--muted); }
+.st-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+@media (max-width: 760px) {
+    .st-row, .fb-answer-form { grid-template-columns: minmax(0, 1fr); }
+    .st-funnel li { grid-template-columns: minmax(0, 1fr) 40px; }
+    .st-funnel .st-bar, .st-funnel li > .sub { grid-column: 1 / -1; }
+}
+
+/* 5.90: sharing the verified skill profile. */
+.pf-share { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.pf-share-head { display: flex; align-items: center; gap: 12px; }
+.pf-share-head > div { display: flex; flex-direction: column; }
+.pf-share-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pf-share-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.pf-share-link .input { font-family: var(--font-mono, monospace); font-size: var(--fs-sm); }

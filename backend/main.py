@@ -43,6 +43,7 @@ from backend.api.journey import router as journey_router
 from backend.api.career_process import router as career_process_router
 from backend.api.assistant import i18n_router, router as assistant_router
 from backend.api.contributions import router as contributions_router
+from backend.api.community import router as community_router
 from backend.background import lifespan
 
 app = FastAPI(
@@ -239,6 +240,7 @@ app.include_router(career_process_router, prefix=API_V1_PREFIX)
 app.include_router(assistant_router, prefix=API_V1_PREFIX)
 app.include_router(i18n_router, prefix=API_V1_PREFIX)
 app.include_router(contributions_router, prefix=API_V1_PREFIX)
+app.include_router(community_router, prefix=API_V1_PREFIX)
 for router_v4 in (jd_router, jd_admin_router, resource_router, resource_admin_router, learning_cycle_router, learning_tasks_router, journey_router):
     app.include_router(router_v4, prefix=API_V1_PREFIX)
     # The specification's reference paths (/jds/import, /me/reminders, ...) also work at root level.
@@ -362,6 +364,13 @@ if FRONTEND_DIR.exists():
         urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in ("/gioi-thieu", "/chinh-sach"))
         body = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
         return Response(body, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
+
+    @app.get("/ho-so/{token}", include_in_schema=False)
+    def serve_skill_profile(token: str):
+        """5.90: a learner's shared skill profile. Static page; the data comes from /api/v1/public/profile/<token>."""
+        page = FileResponse(str(FRONTEND_DIR / "skill-profile.html"), headers={**NO_CACHE_HEADERS, "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow"})
+        page.headers["Content-Security-Policy"] = "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'"
+        return page
 
     @app.get("/chinh-sach", tags=["Frontend SPA"])
     def serve_legal():

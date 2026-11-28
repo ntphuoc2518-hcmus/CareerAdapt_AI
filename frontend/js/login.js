@@ -266,6 +266,28 @@
             .finally(() => setTimeout(() => { button.disabled = false; }, 30000));
     });
 
+    // --- Sign in with Google (5.92): buttons only when the server has it configured. ---
+    fetch("/api/v1/auth/providers", { credentials: "same-origin", cache: "no-store" })
+        .then(response => (response.ok ? response.json() : {}))
+        .then(providers => { if (providers.google) document.querySelectorAll("[data-google]").forEach(element => { element.hidden = false; }); })
+        .catch(() => {});
+    // Making an account with Google needs the same agreement as the form.
+    document.querySelector("[data-google-register]")?.addEventListener("click", event => {
+        if (!document.getElementById("register-terms").checked) {
+            event.preventDefault();
+            showMessage("login.termsRequired", null, true);
+        }
+    });
+    const GOOGLE_MESSAGES = { no_account: "login.googleNoAccount", admin: "login.googleAdmin", terms: "login.termsRequired", cancelled: "login.googleCancelled", expired: "login.googleExpired", failed: "login.googleFailed", unavailable: "login.googleUnavailable" };
+    function openGoogleResultFromHash() {
+        const match = window.location.hash.match(/^#google=([a-z_]{1,20})$/);
+        if (!match) return false;
+        history.replaceState(null, "", window.location.pathname);
+        switchMode(match[1] === "no_account" ? "register" : "login", { keepMessage: true });
+        showMessage(GOOGLE_MESSAGES[match[1]] || "login.googleFailed", null, true);
+        return true;
+    }
+
     // --- Confirmation link: /login#verify=<token> (5.87) ---
     const csrfReady = refreshCsrfToken();
     function openVerifyFromHash() {
@@ -285,7 +307,7 @@
     }
 
     window.addEventListener("hashchange", () => { openResetFromHash() || openVerifyFromHash(); });
-    if (!openResetFromHash() && !openVerifyFromHash()) renderHeading();
+    if (!openResetFromHash() && !openVerifyFromHash() && !openGoogleResultFromHash()) renderHeading();
 
     csrfReady.catch(error => showMessage(null, null, true, error.message));
 })();

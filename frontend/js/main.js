@@ -21,6 +21,7 @@ import { initEffects } from "./effects.js";
 import { initLayout } from "./layout.js";
 import { companionRoute } from "./companion.js";
 import { closeTour, initTour, maybeAutoStartTour } from "./tour.js";
+import { initFeedback } from "./feedback.js";
 
 const NAV = [
     ["Tổng quan", [["#/", "Bảng điều khiển", "dashboard"]]],
@@ -270,6 +271,7 @@ async function start() {
     initBell();
     initEffects();
     initTour();
+    initFeedback();
     route().then(maybeAutoStartTour);
 }
 start();

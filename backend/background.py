@@ -100,6 +100,17 @@ def grade_pending() -> int:
     return recover()
 
 
+def send_digests() -> int:
+    """5.91: opt-in reminder emails; a mail problem is logged and never stops the rest of the tick."""
+    from backend.learning_cycle_service import send_email_digests
+
+    try:
+        return send_email_digests()
+    except Exception:  # noqa: BLE001
+        logger.exception("Reminder digest failed")
+        return 0
+
+
 TICK_LEASE = "background-tick"
 
 
@@ -121,6 +132,7 @@ def _run_tick_work() -> None:
     retry_pending_submissions()
     purge_expired_answers()
     embed_knowledge()
+    send_digests()
     if os.getenv("CAREERADAPT_AUTO_LINK_CHECK", "true").lower() == "true":
         check_due_links()
 

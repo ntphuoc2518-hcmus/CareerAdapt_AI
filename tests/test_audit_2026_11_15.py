@@ -112,7 +112,11 @@ def test_an_unknown_api_path_gets_the_standard_error_envelope():
 PUBLIC = {("GET", "/api/v1/auth/csrf"), ("GET", "/api/v1/auth/password-policy"), ("GET", "/api/v1/careers"), ("GET", "/api/v1/careers/data-analyst/profiles"),
           ("GET", "/api/v1/careers/data-analyst/requirements"), ("GET", "/"), ("GET", "/api"), ("GET", "/app"), ("GET", "/gioi-thieu"), ("GET", "/health"), ("GET", "/index.html"), ("GET", "/login"),
           # 5.87: readiness for uptime monitors (no user data) and the terms and privacy page shown before sign-up.
-          ("GET", "/health/ready"), ("GET", "/chinh-sach")}
+          ("GET", "/health/ready"), ("GET", "/chinh-sach"),
+          # 5.90: a shared skill profile is read without signing in (unknown or revoked links answer 404).
+          ("GET", "/api/v1/public/profile/{token}"),
+          # 5.92: the sign-in page asks which outside sign-ins exist, and Google sign-in starts and returns signed out.
+          ("GET", "/api/v1/auth/providers"), ("GET", "/api/v1/auth/google/start"), ("GET", "/api/v1/auth/google/callback")}
 
 
 def test_every_route_outside_the_public_list_needs_a_session():

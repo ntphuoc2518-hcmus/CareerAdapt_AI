@@ -3060,3 +3060,78 @@ Mục tiêu: người học mở lộ trình là biết hôm nay cần học gì
   - Tiếng Anh không còn chữ Việt ở trang Học liệu.
   - Không cuộn ngang, không lỗi console.
 - Toàn bộ bộ test: 1396 passed, 10 skipped, 1 failed trong 10 phút 24 giây. Test bị lỗi là test_i18n_literals, vì một chú thích code lấy tên thật làm ví dụ; đã bỏ tên đó, chạy lại file đạt 1/1.
+
+## Bổ sung 28/11/2026 · Phiên bản 5.89.0 đến 5.92.0: Chức năng mới cho người dùng công khai (nhóm C)
+
+**Yêu cầu:** làm nhóm C trong bản đề xuất sau khi duyệt toàn bộ trang web.
+
+**Không làm:** mở thêm nghề (Backend Developer, QA Tester). Việc này cần ngân hàng câu hỏi do chuyên gia viết, mà quy định của đồ án không cho AI tự tạo câu hỏi.
+
+**Dữ liệu:**
+- Migration `community_schema_version` 1 chỉ thêm, có sao lưu `pre-community1` trước khi chạy. Ba bảng mới: `feedback`, `public_profiles`, `reminder_emails`.
+- CSDL tài khoản thêm bảng `oauth_states`.
+- Không bảng hay cột cũ nào bị đổi.
+
+**5.89: Góp ý và thống kê**
+- **Nút "Góp ý" trên thanh trên cùng:**
+  - Chọn loại (báo lỗi, đề xuất, nội dung chưa đúng, khác) và viết nội dung; trang đang mở được gửi kèm.
+  - Chỉ giữ địa chỉ trong ứng dụng, mọi địa chỉ khác bị bỏ.
+  - Tối đa 5 góp ý mỗi giờ.
+  - Học viên xem lại "Góp ý đã gửi" cùng trạng thái và phản hồi của nhóm.
+- **Quản trị → "Góp ý của học viên":** lọc theo trạng thái, đổi trạng thái và ghi phản hồi. Số góp ý mới hiện trên menu.
+- **Quản trị → "Thống kê sử dụng"**, đếm trực tiếp từ dữ liệu:
+  - số học viên, mới trong 7 và 30 ngày, đã xác nhận email, đăng nhập trong 7 ngày;
+  - phễu quy trình: có tài khoản → bắt đầu → làm bài kiểm tra → hoàn tất;
+  - quy trình đang dừng ở bước nào;
+  - học trong 7 ngày (số người, số giờ, số bài kiểm tra);
+  - gọi AI trong 7 ngày (số yêu cầu, token, lỗi);
+  - biểu đồ 14 ngày: tài khoản mới và số người học.
+  - Chỉ có tổng số, không có tên hay email của học viên nào.
+
+**5.90: Hồ sơ năng lực công khai**
+- Hồ sơ → Dữ liệu → **Hồ sơ năng lực công khai**. Mặc định tắt.
+- Bật thì tạo một link `/ho-so/<mã>`:
+  - Chỉ hiện các mức kỹ năng đã xác thực bằng bài làm và ngày xác thực.
+  - Không có email, điểm, thứ hạng hay mức tự khai.
+  - Mặc định chỉ hiện tên gọi; họ tên đầy đủ chỉ khi học viên chọn.
+- Hệ thống chỉ lưu mã băm của link, nên link chỉ hiện một lần. Tạo link mới thì link cũ ngừng; tắt thì link ngừng ngay.
+- Trang công khai không cho công cụ tìm kiếm đưa vào kết quả (`noindex`, `X-Robots-Tag`), không gửi Referer, CSP chỉ cho tài nguyên của chính trang.
+- Trang có đủ hai ngôn ngữ; ngày hiện theo múi giờ của người xem.
+
+**5.91: Email tóm tắt buổi sáng**
+- Thiết lập nhắc → **"Gửi tóm tắt qua email mỗi sáng"**. Mặc định tắt.
+- Sau 8 giờ sáng theo múi giờ của học viên, nếu có nhắc nhở đang mở thì gửi một email liệt kê tối đa 8 việc, kèm link tới kế hoạch học tập và cách tắt.
+- Mỗi học viên tối đa một email mỗi ngày. Gửi lỗi thì ghi lại và không gửi lại trong ngày.
+- Không gửi trong các trường hợp:
+  - học viên chưa bật;
+  - không có việc nào cần làm;
+  - email chưa xác nhận (khi bắt buộc xác nhận);
+  - ở production mà chưa có `CAREERADAPT_PUBLIC_URL`.
+- Chạy trong vòng nền mỗi phút, có khóa để chỉ một tiến trình làm.
+
+**5.92: Đăng nhập bằng Google**
+- Luồng OAuth 2.0 authorization code có PKCE.
+- Tắt cho tới khi đặt `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`; khi tắt, nút Google không hiện.
+- Mã trạng thái (state) lưu phía máy chủ, hiệu lực 10 phút, dùng một lần, và gắn với trình duyệt đã bắt đầu đăng nhập qua cookie. Trình duyệt khác không hoàn tất được.
+- Google phải xác nhận email. Các thông tin trả về được Google kiểm tra lại, và hệ thống đối chiếu `aud`, `iss`, `exp`.
+- **Quy tắc tài khoản:**
+  - Chỉ tài khoản học viên dùng được Google; quản trị viên vẫn đăng nhập bằng mật khẩu.
+  - Tài khoản mới chỉ được tạo từ tab "Tạo tài khoản", sau khi đã tick đồng ý điều khoản.
+  - Tài khoản đó được tính là đã xác nhận email và có mật khẩu ngẫu nhiên; muốn đặt mật khẩu riêng thì dùng "Quên mật khẩu".
+- Sau khi Google chuyển về, máy chủ trả một trang nhỏ tự chuyển sang `/app`. Lý do: cookie phiên là SameSite=Strict, nên chỉ được gửi khi lần chuyển trang bắt đầu từ chính trang web.
+- Cách cấu hình được ghi trong `.env.example` và `docs/TRIEN_KHAI.md`.
+
+**Kiểm chứng:**
+- **Test mới**, tổng 30 test:
+  - `test_v589_feedback_stats.py` (4)
+  - `test_v590_public_profile.py` (5)
+  - `test_v591_email_digest.py` (6)
+  - `test_v592_google.py` (8): phần gọi Google được thay bằng bản giả
+  - `test_audit_2026_11_15.py`: thêm vào danh sách đường dẫn công khai các đường cố ý không cần đăng nhập, kèm ghi chú lý do: `/api/v1/public/profile/{token}`, `/api/v1/auth/providers`, `/api/v1/auth/google/start`, `/api/v1/auth/google/callback`.
+- **Edge trên bản sao dữ liệu:**
+  - Học viên gửi góp ý; quản trị thấy góp ý, trả lời, rồi lọc "Đã xử lý"; học viên đọc được phản hồi.
+  - Trang thống kê đúng số liệu của bản sao, không lỗi console. Bản tiếng Anh không còn chữ Việt.
+  - Bật chia sẻ hồ sơ → mở link khi chưa đăng nhập (1440 px và 390 px, hai ngôn ngữ) → tạo link mới thì link cũ báo không tồn tại → tắt chia sẻ thì link mới cũng ngừng.
+  - Với Client ID giả: nút Google hiện ở hai tab; tạo tài khoản bằng Google mà chưa tick điều khoản thì bị chặn kèm thông báo; link bắt đầu chuyển tới `accounts.google.com`; các thông báo kết quả hiện đúng.
+- **Chưa kiểm được:** đăng nhập Google thật (cần OAuth Client của nhóm) và gửi email tóm tắt qua SMTP thật (cần tài khoản SMTP).
+- Toàn bộ bộ test: 1419 passed, 10 skipped, 1 failed trong 13 phút 15 giây. Test bị lỗi là test giao diện đếm số mục Quản trị; đã thêm hai mục mới vào danh sách của test, chạy lại các test quản trị đạt 3/3.

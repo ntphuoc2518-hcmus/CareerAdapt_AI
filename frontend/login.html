@@ -9,15 +9,15 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/img/favicon-192.png">
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
     <title>Đăng nhập · CareerAdapt AI</title>
-    <script src="/js/boot.js?v=5.88.0"></script>
-    <link rel="stylesheet" href="/css/tokens.css?v=5.88.0">
-    <link rel="stylesheet" href="/css/login.css?v=5.88.0">
-    <link rel="stylesheet" href="/css/ambient.css?v=5.88.0">
-    <link rel="stylesheet" href="/css/faces.css?v=5.88.0">
-    <script src="/js/i18n.js?v=5.88.0" defer></script>
-    <script src="/js/password.js?v=5.88.0" defer></script>
-    <script src="/js/login.js?v=5.88.0" defer></script>
-    <script type="module" src="/js/login-bot.js?v=5.88.0"></script>
+    <script src="/js/boot.js?v=5.92.0"></script>
+    <link rel="stylesheet" href="/css/tokens.css?v=5.92.0">
+    <link rel="stylesheet" href="/css/login.css?v=5.92.0">
+    <link rel="stylesheet" href="/css/ambient.css?v=5.92.0">
+    <link rel="stylesheet" href="/css/faces.css?v=5.92.0">
+    <script src="/js/i18n.js?v=5.92.0" defer></script>
+    <script src="/js/password.js?v=5.92.0" defer></script>
+    <script src="/js/login.js?v=5.92.0" defer></script>
+    <script type="module" src="/js/login-bot.js?v=5.92.0"></script>
 </head>
 <body class="login-page">
     <!-- Shared icons: referenced with <use>, so every field draws the same shapes. -->
@@ -119,6 +119,8 @@
                         <p class="login-caps" data-caps-for="login-password" hidden><svg aria-hidden="true"><use href="#i-alert"/></svg><span data-i18n="login.capsLock">Caps Lock đang bật</span></p>
                     </div>
                     <button class="login-submit" type="submit"><span data-i18n="login.submitLogin">Đăng nhập</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+                    <div class="login-or" data-google hidden><span data-i18n="login.or">hoặc</span></div>
+                    <a class="login-google" href="/api/v1/auth/google/start?mode=login" data-google hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-8Z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.5-2.7c-1 .7-2.3 1.1-3.8 1.1-2.9 0-5.4-2-6.3-4.6H2.1v2.8A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.7 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.1a11 11 0 0 0 0 9.8l3.6-2.8Z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.6 2.8C6.6 7.3 9.1 5.4 12 5.4Z"/></svg><span data-i18n="login.google">Tiếp tục với Google</span></a>
                 </form>
 
                 <form id="register-form" class="login-form" autocomplete="on" hidden novalidate>
@@ -143,6 +145,8 @@
                     <label class="login-consent" for="register-terms"><input id="register-terms" name="accept_terms" type="checkbox" required>
                         <span><span data-i18n="login.termsBefore">Tôi đồng ý với</span> <a href="/chinh-sach#dieu-khoan" target="_blank" rel="noopener" data-i18n="login.termsLink">Điều khoản sử dụng</a> <span data-i18n="login.termsAnd">và</span> <a href="/chinh-sach#quyen-rieng-tu" target="_blank" rel="noopener" data-i18n="login.privacyLink">Chính sách quyền riêng tư</a>.</span></label>
                     <button class="login-submit" type="submit" disabled><span data-i18n="login.submitRegister">Tạo tài khoản học viên</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+                    <div class="login-or" data-google hidden><span data-i18n="login.or">hoặc</span></div>
+                    <a class="login-google" href="/api/v1/auth/google/start?mode=register&amp;accept_terms=true" data-google data-google-register hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-8Z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.5-2.7c-1 .7-2.3 1.1-3.8 1.1-2.9 0-5.4-2-6.3-4.6H2.1v2.8A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.7 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.1a11 11 0 0 0 0 9.8l3.6-2.8Z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.6 2.8C6.6 7.3 9.1 5.4 12 5.4Z"/></svg><span data-i18n="login.googleRegister">Tạo tài khoản với Google</span></a>
                 </form>
 
                 <form id="forgot-form" class="login-form" autocomplete="on" hidden novalidate>

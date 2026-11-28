@@ -6,6 +6,7 @@ import { alertBox, api, app, closeModal, confirmDialog, emptyView, esc, fmtDate,
 import { BANK_NAMES, LEVEL_NAMES as TIER_NAMES, eventsView, questionPreview, questionText, statusPill, validationView } from "../contribution-view.js";
 import { pageHero } from "../hero.js";
 import { icon } from "../icons.js";
+import { FEEDBACK_KINDS, FEEDBACK_STATUS } from "../feedback.js";
 
 let tab = "reviews";
 /** id: [label, icon, short description shown above the section] */
@@ -21,8 +22,10 @@ const SECTIONS = {
     analytics: ["Câu hỏi & hiệu chỉnh", "chart", "Độ khó và độ phân loại của câu trắc nghiệm, và mẫu hiệu chỉnh chấm điểm."],
     knowledge: ["Kho kiến thức AI", "database", "Tài liệu Trợ lý được phép đọc, và mức dùng AI 7 ngày gần nhất."],
     salary: ["Lương tham khảo", "growth", "Số liệu lương có nguồn công khai, hiển thị cho học viên ở mục Xếp hạng và lương."],
+    stats: ["Thống kê sử dụng", "chart", "Số liệu đếm trực tiếp từ dữ liệu hệ thống, chỉ có tổng số, không liệt kê từng học viên."],
+    feedback: ["Góp ý của học viên", "chat", "Góp ý gửi từ nút Góp ý. Đổi trạng thái và ghi phản hồi; học viên thấy phản hồi trong mục Góp ý đã gửi."],
 };
-const GROUPS = [["Kiểm duyệt", ["reviews", "contributions", "contributors"]], ["Nội dung học", ["jds", "resources", "tasks", "activities", "skills"]], ["Chất lượng & dữ liệu", ["analytics", "knowledge", "salary"]]];
+const GROUPS = [["Tổng quan", ["stats", "feedback"]], ["Kiểm duyệt", ["reviews", "contributions", "contributors"]], ["Nội dung học", ["jds", "resources", "tasks", "activities", "skills"]], ["Chất lượng & dữ liệu", ["analytics", "knowledge", "salary"]]];
 
 const TASK_STATUS = { PUBLISHED: ["Đã phát hành", "good"], DRAFT: ["Nháp", "muted"], RETIRED: ["Ngừng dùng", "muted"] };
 const EQUIVALENCE = { APPROVED: ["Đã duyệt tương đương", "good"], NOT_REVIEWED: ["Chưa duyệt tương đương", "warn"], REJECTED: ["Không tương đương", "bad"] };
@@ -41,6 +44,7 @@ async function loadSummary() {
         settle(api("/admin/reviews")), settle(api("/career-process/admin/ai-flags")), settle(api("/admin/contributions?status=SUBMITTED")),
         settle(api("/admin/jds")), settle(api("/admin/resources")), settle(api("/assistant/admin/knowledge")),
     ]);
+    const feedback = await settle(api("/admin/feedback?status=NEW"));
     const count = (list, test) => (Array.isArray(list) ? list.filter(test).length : null);
     summary = {
         reviews: Array.isArray(reviews) ? reviews.length : null,
@@ -49,6 +53,7 @@ async function loadSummary() {
         jds: count(jds, item => item.review_status !== "APPROVED" || (item.next_review_at && item.next_review_at.slice(0, 10) <= today()) || !["OK", "UNKNOWN"].includes(item.link_status)),
         resources: count(resources, item => item.status === "DRAFT" || !["OK", "UNKNOWN"].includes(item.link_status)),
         knowledge: count(knowledge, item => item.status === "DRAFT"),
+        feedback: Array.isArray(feedback?.items) ? feedback.items.length : null,
     };
 }
 
@@ -257,7 +262,47 @@ async function contributorsPane() {
         ${people.length ? `<div class="table-wrap adm-table"><table><thead><tr><th>Người đóng góp</th><th class="num">Tổng câu</th><th class="num">Chờ duyệt</th><th class="num">Đã xuất bản</th><th>Cấp bởi</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : emptyView("Chưa có người đóng góp", "Cấp quyền bằng email tài khoản của chuyên gia.")}`;
 }
 
-const PANES = { salary: salaryPane, reviews: reviewsPane, jds: jdsPane, resources: resourcesPane, tasks: tasksPane, activities: activitiesPane, skills: skillsPane, analytics: analyticsPane, contributions: contributionsPane, contributors: contributorsPane, knowledge: knowledgePane };
+/* --- 5.89: usage statistics and learners' feedback --- */
+async function statsPane() {
+    const data = await api("/admin/stats");
+    const a = data.accounts;
+    const tiles = [["user", "Học viên", a.students, `+${a.new_7d} trong 7 ngày · +${a.new_30d} trong 30 ngày`], ["shield", "Đã xác nhận email", a.verified, `${a.students ? Math.round((100 * a.verified) / a.students) : 0}% học viên`],
+        ["clock", "Đăng nhập 7 ngày", a.signed_in_7d, "học viên"], ["route", "Học trong 7 ngày", data.learning_7d.learners, `${data.learning_7d.study_hours} giờ · ${data.learning_7d.checks_submitted} bài kiểm tra`],
+        ["sparkles", "Gọi AI 7 ngày", data.ai_7d.requests, `${data.ai_7d.tokens.toLocaleString("vi-VN")} token · ${data.ai_7d.failed} lỗi`]];
+    const top = Math.max(...data.funnel.map(step => step.count), 1);
+    const funnel = data.funnel.map((step, index) => {
+        const previous = index ? data.funnel[index - 1].count : null;
+        const kept = previous ? Math.round((100 * step.count) / previous) : null;
+        return `<li><span class="st-label">${esc(step.label)}</span><span class="st-bar"><span style="width:${(100 * step.count) / top}%"></span></span><strong>${step.count}</strong><span class="sub small">${kept === null ? "" : `${kept}% bước trước`}</span></li>`;
+    }).join("");
+    const peak = Math.max(...data.daily.map(day => Math.max(day.new_accounts, day.active_learners)), 1);
+    const days = data.daily.map(day => `<li title="${esc(day.date)}: ${day.new_accounts} tài khoản mới, ${day.active_learners} người học"><span class="st-col"><i class="is-new" style="height:${(100 * day.new_accounts) / peak}%"></i><i class="is-active" style="height:${(100 * day.active_learners) / peak}%"></i></span><small>${esc(day.date.slice(8, 10))}/${esc(day.date.slice(5, 7))}</small></li>`).join("");
+    const waiting = data.waiting_at.length ? `<ul class="st-waiting">${data.waiting_at.map(step => `<li><span>${esc(step.label)}</span><strong>${step.count}</strong></li>`).join("")}</ul>` : `<p class="sub small">Không có quy trình nào đang dừng giữa chừng.</p>`;
+    return `<div class="adm-stats st-tiles">${tiles.map(([name, label, value, note]) => `<div class="adm-stat">${icon(name)}<span>${label}</span><b>${value}</b><small>${note}</small></div>`).join("")}</div>
+        <section class="adm-block"><h3>Phễu quy trình Career Adapt</h3><ol class="st-funnel">${funnel}</ol></section>
+        <div class="st-row"><section class="adm-block"><h3>Đang dừng ở bước</h3>${waiting}</section>
+            <section class="adm-block"><h3>${data.daily.length} ngày gần nhất</h3><ul class="st-days" aria-label="Tài khoản mới và người học mỗi ngày">${days}</ul>
+            <p class="st-legend small"><i class="is-new"></i>Tài khoản mới <i class="is-active"></i>Người học</p></section></div>
+        <p class="sub small">Cập nhật lúc ${fmtDateTime(data.generated_at)}. Góp ý: ${data.feedback.NEW} mới, ${data.feedback.IN_PROGRESS} đang xử lý.</p>`;
+}
+
+let feedbackFilter = "NEW";
+async function feedbackPane() {
+    const data = await api(`/admin/feedback${feedbackFilter ? `?status=${feedbackFilter}` : ""}`);
+    const filters = [["NEW", "Mới"], ["IN_PROGRESS", "Đang xử lý"], ["DONE", "Đã xử lý"], ["DECLINED", "Không thực hiện"], ["", "Tất cả"]];
+    const seg = `<div class="seg" role="radiogroup" aria-label="Lọc theo trạng thái">${filters.map(([id, label]) => `<button type="button" class="seg-option ${feedbackFilter === id ? "is-active" : ""}" aria-pressed="${feedbackFilter === id}" data-act="feedback-filter" data-status="${id}"><span>${label}</span></button>`).join("")}</div>`;
+    const cards = data.items.map(item => {
+        const [label, tone] = FEEDBACK_STATUS[item.status] || [item.status, "muted"];
+        return `<article class="card fb-admin"><div class="row-between"><strong>${esc(FEEDBACK_KINDS[item.kind] || item.kind)}</strong><span class="badge badge-${tone}">${label}</span></div>
+            <p class="fb-text" data-no-i18n>${esc(item.message)}</p>
+            <p class="sub small fb-meta"><span data-no-i18n>${esc(item.author_name)}</span>${item.author_email ? ` · <a href="mailto:${esc(item.author_email)}" data-no-i18n>${esc(item.author_email)}</a>` : ""} · ${fmtDateTime(item.created_at)}${item.page ? ` · <code data-no-i18n>${esc(item.page)}</code>` : ""} · v${esc(item.app_version || "")}</p>
+            <form data-form="feedback-answer" data-id="${esc(item.feedback_id)}" class="fb-answer-form"><select class="select" name="status" aria-label="Trạng thái">${Object.entries(FEEDBACK_STATUS).map(([id, [text]]) => `<option value="${id}" ${item.status === id ? "selected" : ""}>${text}</option>`).join("")}</select>
+                <input class="input" name="admin_note" maxlength="1000" value="${esc(item.admin_note || "")}" placeholder="Phản hồi cho học viên (họ sẽ thấy)" aria-label="Phản hồi cho học viên"><button class="btn btn-primary btn-sm" type="submit">Lưu</button></form></article>`;
+    }).join("");
+    return `${seg}${data.items.length ? `<div class="stack fb-admin-list">${cards}</div>` : emptyView("Không có góp ý", "Góp ý mới sẽ hiện ở đây.")}`;
+}
+
+const PANES = { stats: statsPane, feedback: feedbackPane, salary: salaryPane, reviews: reviewsPane, jds: jdsPane, resources: resourcesPane, tasks: tasksPane, activities: activitiesPane, skills: skillsPane, analytics: analyticsPane, contributions: contributionsPane, contributors: contributorsPane, knowledge: knowledgePane };
 
 /* --- Drawing --- */
 let drawToken = 0;
@@ -373,6 +418,7 @@ export async function renderAdmin(section = "") {
             "jd-check": element => withBusy(element, async () => { const result = await api(`/admin/jds/${element.dataset.id}/check-link`, { method: "POST" }); await refresh(result.detail); }),
             "jd-review": element => withBusy(element, async () => { await api(`/admin/jds/${element.dataset.id}/versions/${element.dataset.version}/review`, { method: "POST", body: { review_status: element.dataset.status } }); await refresh("Đã cập nhật trạng thái JD."); }),
             "resource-new": () => resourceModal(),
+            "feedback-filter": element => { feedbackFilter = element.dataset.status; drawPane(); },
             "resource-check": element => withBusy(element, async () => { const result = await api(`/admin/resources/${element.dataset.id}/check-link`, { method: "POST" }); await refresh(result.detail); }),
             "resource-decide": element => withBusy(element, async () => { await api(`/admin/resources/${element.dataset.id}/review?decision=${element.dataset.decision}`, { method: "POST" }); await refresh("Đã cập nhật học liệu."); }),
             "task-equivalence": element => withBusy(element, async () => {
@@ -402,6 +448,11 @@ export async function renderAdmin(section = "") {
                 }
                 await api(`/admin/contributions/${form.dataset.id}/decision`, { method: "POST", body: { decision, note: form.elements.note.value, checklist } });
                 await refresh({ APPROVE: "Đã duyệt và xuất bản câu hỏi.", REQUEST_CHANGES: "Đã gửi yêu cầu chỉnh sửa.", REJECT: "Đã ghi nhận không duyệt." }[decision]);
+            },
+            "feedback-answer": async form => {
+                const values = formData(form);
+                await api(`/admin/feedback/${form.dataset.id}`, { method: "PATCH", body: { status: values.status, admin_note: values.admin_note } });
+                await refresh("Đã lưu phản hồi.");
             },
             "contributor-grant": async form => {
                 const values = formData(form);

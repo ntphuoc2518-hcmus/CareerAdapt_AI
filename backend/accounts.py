@@ -504,6 +504,19 @@ def verify_email(token: str) -> bool:
             raise
 
 
+def account_for_external_sign_in(email: str) -> dict[str, Any] | None:
+    """5.92: the account behind an address a provider (Google) has verified, with what the sign-in needs to decide."""
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT id, email, full_name, role, disabled, email_verified_at FROM accounts WHERE email = ? COLLATE NOCASE", (email.strip(),)).fetchone()
+    return dict(row) if row else None
+
+
+def mark_email_verified(user_id: str) -> None:
+    now = int(time.time())
+    with closing(_connect()) as conn:
+        conn.execute("UPDATE accounts SET email_verified_at = COALESCE(email_verified_at, ?), last_login_at = ? WHERE id = ?", (now, now, user_id))
+
+
 def accept_terms(user_id: str, version: str) -> None:
     now = int(time.time())
     with closing(_connect()) as conn:

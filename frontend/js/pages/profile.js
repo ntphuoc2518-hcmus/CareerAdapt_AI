@@ -66,8 +66,24 @@ function passwordPanel(user) {
         <ul id="password-checklist"></ul>${saveButton("Đổi mật khẩu", "lock")}</form>`;
 }
 
-function dataPanel() {
+/** 5.90: the learner's choice to share verified skill levels by link. Off by default. */
+function shareBlock(share, link = "") {
+    const status = share.active
+        ? `<span class="badge badge-good">${icon("check")}<span>Đang chia sẻ</span></span><span class="sub small"><span>Tạo ngày ${fmtDate(share.created_at)}</span> · <span>${share.show_full_name ? "hiện họ tên đầy đủ" : "chỉ hiện tên gọi"}</span></span>`
+        : `<span class="badge badge-muted">Đang tắt</span>`;
+    const fresh = link ? `<div class="pf-share-link"><input class="input" readonly value="${esc(link)}" aria-label="Link chia sẻ" data-no-i18n><button class="btn btn-secondary btn-sm" type="button" data-act="share-copy">${icon("link")}<span>Sao chép</span></button></div>
+        <p class="sub small">Hãy lưu link này: vì lý do bảo mật, hệ thống chỉ hiện nó một lần. Tạo link mới thì link cũ ngừng hoạt động.</p>` : "";
+    return `<div class="pf-share" id="pf-share"><div class="pf-share-head">${tile("link", "brand", "tile-sm")}<div><strong>Hồ sơ năng lực công khai</strong>
+            <span class="sub small">Link cho nhà tuyển dụng hoặc bạn bè xem các mức kỹ năng đã xác thực bằng bài làm. Không có email, điểm hay thứ hạng.</span></div></div>
+        <div class="pf-share-state">${status}</div>${fresh}
+        <label class="check"><input type="checkbox" data-share-full ${share.show_full_name ? "checked" : ""}><span>Hiện họ tên đầy đủ (mặc định chỉ hiện tên gọi)</span></label>
+        <div class="row"><button class="btn btn-primary btn-sm" type="button" data-act="share-on">${icon("link")}<span>${share.active ? "Tạo link mới" : "Bật chia sẻ"}</span></button>
+            ${share.active ? `<button class="btn btn-ghost btn-sm" type="button" data-act="share-off">Tắt chia sẻ</button>` : ""}</div></div>`;
+}
+
+function dataPanel(share) {
     return `<div class="pf-form">${heading("shield", "Dữ liệu cá nhân", "Bài nộp giữ tối đa 90 ngày; điểm và lịch sử vẫn còn")}
+        ${shareBlock(share)}
         <div class="pf-data-row"><div>${tile("file", "brand", "tile-sm")}<div><strong>Tải dữ liệu</strong><span class="sub small">Toàn bộ dữ liệu của bạn, dạng JSON</span></div></div><button class="btn btn-secondary" type="button" data-act="export">Tải về</button></div>
         <div class="pf-data-row is-danger"><div>${tile("alert", "bad", "tile-sm")}<div><strong>Xóa dữ liệu học tập</strong><span class="sub small">Hồ sơ, bài nộp, JD đã nhập; tài khoản vẫn còn</span></div></div><button class="btn btn-danger" type="button" data-act="erase">Xóa</button></div></div>`;
 }
@@ -84,9 +100,9 @@ function openTab(id) {
 }
 
 export async function renderProfile() {
-    const [me, profile, preferences] = await Promise.all([api("/auth/me"), api("/me/profile"), api("/me/reminder-preferences")]);
+    const [me, profile, preferences, share] = await Promise.all([api("/auth/me"), api("/me/profile"), api("/me/reminder-preferences"), api("/me/public-profile").catch(() => ({ active: false }))]);
     const user = me.user;
-    const panels = { account: accountPanel(user), goals: goalsPanel(profile), preferences: preferencesPanel(preferences), password: passwordPanel(user), data: dataPanel() };
+    const panels = { account: accountPanel(user), goals: goalsPanel(profile), preferences: preferencesPanel(preferences), password: passwordPanel(user), data: dataPanel(share) };
     const first = TABS.some(([id]) => id === savedTab()) ? savedTab() : "account";
     setView(`<div class="stack pf">${profileHero(user, profile)}
         <div class="pf-layout"><nav class="card pf-nav" role="tablist" aria-label="Cài đặt hồ sơ">${TABS.map(([id, label, name]) => `<button type="button" class="pf-tab" role="tab" id="pf-tab-${id}" data-tab="${id}" aria-controls="pf-panel-${id}" aria-selected="false">${icon(name)}<span>${label}</span></button>`).join("")}</nav>
@@ -132,8 +148,27 @@ export async function renderProfile() {
     });
     const checklist = window.attachPasswordChecklist?.(document.getElementById("password-checklist"), document.getElementById("new-password"), document.getElementById("confirm-password"), null,
         { context: () => ({ email: user.email, fullName: user.full_name }) });
+    const redrawShare = (state, link = "") => { document.getElementById("pf-share").outerHTML = shareBlock(state, link); };
     register({
         actions: {
+            "share-on": async element => {
+                const full = document.querySelector("[data-share-full]")?.checked || false;
+                const current = await api("/me/public-profile");
+                if (current.active && !(await confirmDialog("Tạo link mới?", "Link đang dùng sẽ ngừng hoạt động. Người đã có link cũ sẽ không xem được nữa.", { confirmLabel: "Tạo link mới" }))) return;
+                await withBusy(element, async () => {
+                    const result = await api("/me/public-profile", { method: "POST", body: { show_full_name: full } });
+                    redrawShare(result, `${window.location.origin}${result.path}`);
+                    toast("Đã tạo link chia sẻ.", "good");
+                });
+            },
+            "share-off": async element => {
+                if (!(await confirmDialog("Tắt chia sẻ hồ sơ?", "Link hiện tại sẽ ngừng hoạt động ngay.", { confirmLabel: "Tắt chia sẻ", danger: true }))) return;
+                await withBusy(element, async () => { redrawShare(await api("/me/public-profile", { method: "DELETE" })); toast("Đã tắt chia sẻ.", "good"); });
+            },
+            "share-copy": async () => {
+                const value = document.querySelector(".pf-share-link input")?.value || "";
+                try { await navigator.clipboard.writeText(value); toast("Đã sao chép link.", "good"); } catch { document.querySelector(".pf-share-link input")?.select(); }
+            },
             export: element => withBusy(element, async () => {
                 const data = await api("/me/export");
                 const link = document.createElement("a");

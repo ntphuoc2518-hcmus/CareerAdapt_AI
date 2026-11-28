@@ -22,7 +22,13 @@ Hướng dẫn này áp dụng từ phiên bản 5.87.0. Có hai cách:
    | `LLM_PROVIDER=gemini`, `LLM_API_KEY` | khóa Gemini. Giữ `AI_DAILY_TOKENS_PER_USER` và `AI_DAILY_TOKENS_TOTAL` để chặn chi phí |
    | `CAREERADAPT_ENABLE_DEMO_TOOLS=false`, `CAREERADAPT_ENABLE_FAULT_INJECTION=false` | luôn tắt khi công khai |
 
-5. **Email liên hệ.** Điền email liên hệ thật vào `frontend/legal.html`, chỗ đánh dấu `data-legal-contact`, ở cả hai ngôn ngữ.
+5. **Đăng nhập bằng Google (không bắt buộc).**
+   1. Trên Google Cloud Console, tạo OAuth Client loại "Web application".
+   2. Ở mục Authorized redirect URI, thêm `https://<tên miền>/api/v1/auth/google/callback`.
+   3. Điền `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` vào `.env`.
+   - Để trống thì nút Google không hiện.
+   - Chỉ tài khoản học viên dùng được Google; quản trị viên vẫn đăng nhập bằng mật khẩu.
+6. **Email liên hệ.** Điền email liên hệ thật vào `frontend/legal.html`, chỗ đánh dấu `data-legal-contact`, ở cả hai ngôn ngữ.
 
 ## 2. Cách A: Docker Compose
 

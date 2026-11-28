@@ -332,6 +332,29 @@ CREATE TABLE IF NOT EXISTS work_leases (lease_key TEXT PRIMARY KEY, owner TEXT N
 """
 
 
+# Group C (5.89-5.91): learners' feedback, opt-in public skill profiles and the log of reminder emails sent.
+COMMUNITY_SCHEMA_VERSION = 1
+COMMUNITY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS feedback (
+    feedback_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('BUG', 'IDEA', 'CONTENT', 'OTHER')),
+    message TEXT NOT NULL, page TEXT NOT NULL DEFAULT '', app_version TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('NEW', 'IN_PROGRESS', 'DONE', 'DECLINED')), admin_note TEXT NOT NULL DEFAULT '',
+    handled_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_feedback_user ON feedback(user_id, created_at);
+-- Only the hash of a share link is stored; revoking sets revoked_at and the link stops working.
+CREATE TABLE IF NOT EXISTS public_profiles (
+    token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT, show_full_name INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_public_profile_user ON public_profiles(user_id, revoked_at);
+CREATE TABLE IF NOT EXISTS reminder_emails (
+    email_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, local_date TEXT NOT NULL, items INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
+    UNIQUE (user_id, local_date)
+);
+"""
+
+
 def dumps(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
@@ -358,6 +381,7 @@ class Database:
             self._migrate_runtime()
             self._migrate_foreign_keys()
             self._migrate_contributions()
+            self._migrate_community()
         # Checked on every write from here on. A parent row deleted takes its child rows with it (ON DELETE CASCADE).
         self._connection.execute("PRAGMA foreign_keys = ON")
 
@@ -376,6 +400,14 @@ class Database:
         if "review_checklist" not in columns:
             self._connection.execute("ALTER TABLE question_contributions ADD COLUMN review_checklist TEXT")
         self.set_meta("contrib_schema_version", str(CONTRIB_SCHEMA_VERSION))
+
+    def _migrate_community(self) -> None:
+        """Add the group C tables (5.89), backing up first. Add-only, nothing existing changes."""
+        if int(self.get_meta("community_schema_version") or 0) >= COMMUNITY_SCHEMA_VERSION:
+            return
+        self._backup(f"pre-community{COMMUNITY_SCHEMA_VERSION}")
+        self._connection.executescript(COMMUNITY_SCHEMA)
+        self.set_meta("community_schema_version", str(COMMUNITY_SCHEMA_VERSION))
 
     def _migrate_runtime(self) -> None:
         """Add the tables used to share state between server processes. Add-only, nothing existing changes."""

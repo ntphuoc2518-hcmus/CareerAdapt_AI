@@ -49,6 +49,7 @@ class PreferenceRequest(BaseModel):
     timezone: Optional[str] = Field(default=None, max_length=60)
     default_cycle_days: Optional[int] = None
     enabled_kinds: Optional[dict[str, bool]] = None
+    email_digest: Optional[bool] = None
 
 
 class MicroSubmission(BaseModel):
@@ -228,6 +229,8 @@ def update_preferences(body: PreferenceRequest, current_user: AuthenticatedUser 
         raise HTTPException(status_code=422, detail=str(error))
     if body.enabled_kinds is not None:
         preferences["enabled_kinds"] = {kind: bool(body.enabled_kinds.get(kind, preferences["enabled_kinds"].get(kind, True))) for kind in REMINDER_KINDS}
+    if body.email_digest is not None:
+        preferences["email_digest"] = body.email_digest
     saved = save_preferences(current_user.user_id, preferences)
     apply_kind_preferences(current_user.user_id, preferences)
     return saved

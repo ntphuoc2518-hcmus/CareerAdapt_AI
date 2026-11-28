@@ -621,7 +621,9 @@ def test_starting_the_process_opens_its_first_step(app):
 
 ADMIN_SECTIONS = {"reviews": "Bài cần duyệt", "contributions": "Câu hỏi đóng góp", "contributors": "Người đóng góp", "jds": "Thư viện JD",
                   "resources": "Học liệu", "tasks": "Đề bài", "activities": "Học phần", "skills": "Kỹ năng", "analytics": "Câu hỏi & hiệu chỉnh",
-                  "knowledge": "Kho kiến thức AI", "salary": "Lương tham khảo"}
+                  "knowledge": "Kho kiến thức AI", "salary": "Lương tham khảo",
+                  # 5.89: usage statistics and learners' feedback.
+                  "stats": "Thống kê sử dụng", "feedback": "Góp ý của học viên"}
 
 
 @pytest.fixture(scope="module")

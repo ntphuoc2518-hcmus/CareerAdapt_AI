@@ -69,14 +69,15 @@ def send_email_verification(email: str, name: str, link: str, language: str = "v
     _send(email, VERIFY_SUBJECT[language], VERIFY_BODY[language].format(name=name, email=email, link=link), "Email confirmation")
 
 
-def _send(email: str, subject: str, body: str, kind: str) -> None:
+def _send(email: str, subject: str, body: str, kind: str) -> bool:
+    """True when the message was handed to the mail server (or printed in development)."""
     host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
     if not host:
         if _is_production():
             logger.error("%s requested but SMTP is not configured; no email was sent.", kind)
-        else:
-            print(f"\n[DEV MAIL] To: {email}\n[DEV MAIL] Subject: {subject}\n{body}\n", flush=True)
-        return
+            return False
+        print(f"\n[DEV MAIL] To: {email}\n[DEV MAIL] Subject: {subject}\n{body}\n", flush=True)
+        return True
 
     message = EmailMessage()
     message["From"] = os.getenv("CAREERADAPT_MAIL_FROM", "no-reply@careeradapt.local")
@@ -90,6 +91,24 @@ def _send(email: str, subject: str, body: str, kind: str) -> None:
             if user:
                 smtp.login(user, os.getenv("CAREERADAPT_SMTP_PASSWORD", ""))
             smtp.send_message(message)
+        return True
     except (OSError, smtplib.SMTPException):
         # The response stays generic either way, so a mail outage never reveals which emails exist.
         logger.exception("%s email could not be delivered.", kind)
+        return False
+
+
+DIGEST_SUBJECT = {"vi": "CareerAdapt AI: {count} việc cần làm hôm nay", "en": "CareerAdapt AI: {count} things to do today"}
+DIGEST_BODY = {
+    "vi": ("Xin chào {name},\n\nĐây là các việc đang chờ bạn trên CareerAdapt AI:\n\n{items}\n\nMở kế hoạch học tập: {link}\n\n"
+           "Bạn nhận email này vì đã bật \"Gửi tóm tắt qua email\" trong Thiết lập nhắc. Tắt bất cứ lúc nào tại: {settings}"),
+    "en": ("Hello {name},\n\nHere is what is waiting for you on CareerAdapt AI:\n\n{items}\n\nOpen your study plan: {link}\n\n"
+           "You get this email because you turned on \"Email summary\" in reminder settings. Turn it off any time at: {settings}"),
+}
+
+
+def send_reminder_digest(email: str, name: str, titles: list[str], base: str, language: str = "vi") -> bool:
+    language = language if language in DIGEST_BODY else "vi"
+    items = "\n".join(f"- {title}" for title in titles)
+    body = DIGEST_BODY[language].format(name=name, items=items, link=f"{base}/app#/plan/da/progress", settings=f"{base}/app#/plan/da/progress")
+    return _send(email, DIGEST_SUBJECT[language].format(count=len(titles)), body, "Reminder digest")

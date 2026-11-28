@@ -304,3 +304,11 @@ ul { list-style: none; }
 .login-consent a { color: var(--lp-brand); font-weight: var(--fw-semibold); }
 .login-resend { margin: -8px 0 16px; }
 .login-panel-footer a { color: inherit; white-space: nowrap; }
+
+/* 5.92: sign in with Google. */
+.login-or { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--lp-muted); font-size: var(--fs-sm); }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--lp-border); }
+.login-or[hidden], .login-google[hidden] { display: none; }
+.login-google { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; border: 1px solid var(--lp-border); border-radius: var(--radius-sm); background: var(--lp-surface); color: var(--lp-text); font-weight: var(--fw-semibold); text-decoration: none; }
+.login-google:hover { border-color: var(--lp-brand); }
+.login-google svg { width: 20px; height: 20px; }

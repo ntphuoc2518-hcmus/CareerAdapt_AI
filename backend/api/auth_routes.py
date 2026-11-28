@@ -15,7 +15,7 @@ from typing import Literal, Optional
 import logging
 
 from fastapi import APIRouter, BackgroundTasks, File, Request, Response, UploadFile, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from backend.accounts import (
@@ -213,6 +213,83 @@ def _send_verification(email: str, request: Request, background: BackgroundTasks
     # Like the reset link, the token rides in the fragment so it never reaches server logs or referrers.
     background.add_task(send_email_verification, account["email"], account["full_name"], f"{base}/login#verify={token}",
                         account.get("preferred_language") or language)
+
+
+@router.get("/providers")
+def sign_in_providers() -> dict:
+    """Which outside sign-in buttons the login page shows (5.92)."""
+    from backend import google_auth
+
+    return {"google": google_auth.enabled()}
+
+
+def _google_redirect_uri(request: Request) -> Optional[str]:
+    base = public_base_url(request)
+    return f"{base}/api/v1/auth/google/callback" if base else None
+
+
+def _to_login(code: str) -> RedirectResponse:
+    response = RedirectResponse(f"/login#google={code}", status_code=303)
+    response.headers["Cache-Control"] = "no-store"
+    response.delete_cookie(cookie_name("careeradapt_oauth"), path="/api/v1/auth/google")
+    return response
+
+
+@router.get("/google/start")
+def google_start(request: Request, mode: Literal["login", "register"] = "login", accept_terms: bool = False):
+    from backend import google_auth
+
+    redirect_uri = _google_redirect_uri(request)
+    if not google_auth.enabled() or not redirect_uri:
+        return _to_login("unavailable")
+    if mode == "register" and not accept_terms:
+        return _to_login("terms")
+    url, state = google_auth.begin(mode, accept_terms, redirect_uri)
+    response = RedirectResponse(url, status_code=303)
+    # Lax, not Strict: the browser must send it back when Google redirects to the callback.
+    response.set_cookie(cookie_name("careeradapt_oauth"), state, max_age=google_auth.STATE_SECONDS, httponly=True,
+                        secure=cookie_is_secure(), samesite="lax", path="/api/v1/auth/google")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/google/callback")
+def google_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    from backend import google_auth
+    from backend.accounts import account_for_external_sign_in, mark_email_verified
+
+    if error:
+        return _to_login("cancelled")
+    pending = google_auth.take_state(state, request.cookies.get(cookie_name("careeradapt_oauth")))
+    redirect_uri = _google_redirect_uri(request)
+    if not pending or not code or not redirect_uri or not google_auth.enabled():
+        return _to_login("expired")
+    try:
+        claims = google_auth.exchange(code, pending["verifier"], redirect_uri)
+    except (ValueError, OSError) as failure:
+        logger.warning("Google sign-in refused: %s", failure)
+        return _to_login("failed")
+    account = account_for_external_sign_in(claims["email"])
+    if account and account["disabled"]:
+        return _to_login("failed")
+    if account and account["role"] != "student":
+        # Administrators sign in with their password only.
+        return _to_login("admin")
+    if not account:
+        if pending["mode"] != "register" or not pending["accept_terms"]:
+            return _to_login("no_account")
+        name = claims["name"] if len(claims["name"]) >= 2 else claims["email"].split("@")[0][:100]
+        created = create_account(claims["email"], name, secrets.token_urlsafe(48), role="student", verified=True, terms_version=config.TERMS_VERSION)
+        account = account_for_external_sign_in(created["email"])
+    mark_email_verified(account["id"])
+    token, csrf_token = create_session(account["id"])
+    # A small page that moves on to /app by itself: the session cookie is SameSite=Strict, so the browser only sends
+    # it on a navigation that starts on this site, not on the redirect chain that began at Google.
+    page = HTMLResponse('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/app"><title>CareerAdapt AI</title><a href="/app">CareerAdapt AI</a>')
+    set_session_cookies(page, token, csrf_token)
+    page.delete_cookie(cookie_name("careeradapt_oauth"), path="/api/v1/auth/google")
+    page.headers["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    return page
 
 
 @router.post("/email/verify")

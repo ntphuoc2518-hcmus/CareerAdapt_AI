@@ -82,8 +82,11 @@ function settingsCard(preferences) {
         const on = Boolean(preferences.enabled_kinds[kind]);
         return `<button type="button" class="rm-switch" role="switch" aria-checked="${on}" data-act="toggle-kind" data-kind="${kind}"><span class="rm-switch-track" aria-hidden="true"></span><span class="rm-switch-label">${KIND_LABELS[kind]}</span></button>`;
     }).join("");
-    return `<section class="card rm-side rm-settings"><h2 class="h-ic">${icon("filter")}<span>Thiết lập nhắc</span></h2><div class="rm-switches">${rows}</div>
-        <p class="sub small">Chu kỳ ôn tập mặc định: ${preferences.default_cycle_days} ngày · Múi giờ: ${esc(preferences.timezone)}. Nhắc chỉ hiện trong ứng dụng, không gửi email.</p>
+    // 5.91: an opt-in morning email with the open reminders.
+    const email = Boolean(preferences.email_digest);
+    const digest = `<button type="button" class="rm-switch" role="switch" aria-checked="${email}" data-act="toggle-digest"><span class="rm-switch-track" aria-hidden="true"></span><span class="rm-switch-label">Gửi tóm tắt qua email mỗi sáng</span></button>`;
+    return `<section class="card rm-side rm-settings"><h2 class="h-ic">${icon("filter")}<span>Thiết lập nhắc</span></h2><div class="rm-switches">${rows}${digest}</div>
+        <p class="sub small"><span>Chu kỳ ôn tập mặc định: ${preferences.default_cycle_days} ngày · Múi giờ: ${esc(preferences.timezone)}.</span> <span>${email ? "Mỗi sáng có việc cần làm, bạn nhận một email (tối đa một email mỗi ngày)." : "Nhắc chỉ hiện trong ứng dụng, không gửi email."}</span></p>
         <a class="btn btn-secondary btn-sm" href="#/profile">Đổi chu kỳ và múi giờ</a></section>`;
 }
 
@@ -264,6 +267,11 @@ export async function renderProgress() {
             "dismiss-all": element => withBusy(element, async () => {
                 const result = await api("/me/reminders/dismiss-all", { method: "POST" });
                 await reload(`Đã đánh dấu ${result.dismissed} nhắc nhở là đã xem.`, "good");
+            }),
+            "toggle-digest": element => withBusy(element, async () => {
+                const turnOn = element.getAttribute("aria-checked") !== "true";
+                await api("/me/reminder-preferences", { method: "PUT", body: { email_digest: turnOn } });
+                await reload(turnOn ? "Đã bật email tóm tắt mỗi sáng." : "Đã tắt email tóm tắt.", "good");
             }),
             "toggle-kind": element => withBusy(element, async () => {
                 const turnOn = element.getAttribute("aria-checked") !== "true";

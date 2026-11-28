@@ -39,7 +39,8 @@ def _user(user_id: uuid.UUID) -> str:
 
 def get_preferences(user_id: uuid.UUID) -> dict:
     row = store.db.one("SELECT payload FROM reminder_preferences WHERE user_id = ?", (_user(user_id),))
-    defaults = {"timezone": DEFAULT_TIMEZONE, "default_cycle_days": DEFAULT_CYCLE_DAYS, "enabled_kinds": {kind: True for kind in REMINDER_KINDS}}
+    # email_digest (5.91): off unless the learner turns it on.
+    defaults = {"timezone": DEFAULT_TIMEZONE, "default_cycle_days": DEFAULT_CYCLE_DAYS, "enabled_kinds": {kind: True for kind in REMINDER_KINDS}, "email_digest": False}
     return {**defaults, **json.loads(row["payload"])} if row else defaults
 
 
@@ -49,6 +50,50 @@ def save_preferences(user_id: uuid.UUID, preferences: dict) -> dict:
         (_user(user_id), dumps(preferences), utcnow().isoformat()),
     )
     return preferences
+
+
+DIGEST_MAX_ITEMS = 8
+
+
+def send_email_digests(now: Optional[datetime] = None) -> int:
+    """5.91: one email a day, after the local reminder hour, to each learner who turned the digest on and has open
+    reminders. Each (learner, local date) is tried once, whatever the outcome, so a mail outage never sends twice.
+    Returns how many emails were handed to the mail server."""
+    from backend import config
+    from backend.accounts import get_account_profile
+    from backend.mailer import send_reminder_digest
+
+    now = now or utcnow()
+    base = config.PUBLIC_URL or (None if config.ENVIRONMENT == "production" else f"http://127.0.0.1:{config.PORT}")
+    if not base:
+        return 0
+    sent = 0
+    for row in store.db.query("SELECT user_id, payload FROM reminder_preferences"):
+        preferences = {**json.loads(row["payload"])}
+        if not preferences.get("email_digest"):
+            continue
+        try:
+            local = now.astimezone(zone_of(preferences.get("timezone") or DEFAULT_TIMEZONE))
+        except ValueError:
+            continue
+        if local.hour < REMINDER_LOCAL_HOUR:
+            continue
+        day = local.date().isoformat()
+        if store.db.one("SELECT 1 AS done FROM reminder_emails WHERE user_id = ? AND local_date = ?", (row["user_id"], day)):
+            continue
+        open_items = store.db.query(
+            "SELECT title FROM reminder_jobs WHERE user_id = ? AND status = 'ACTIVE' AND scheduled_at <= ? ORDER BY scheduled_at LIMIT ?",
+            (row["user_id"], now.isoformat(), DIGEST_MAX_ITEMS))
+        account = get_account_profile(row["user_id"])
+        if not open_items or not account:
+            continue
+        if config.REQUIRE_EMAIL_VERIFICATION and not account.get("email_verified_at"):
+            continue
+        ok = send_reminder_digest(account["email"], account["full_name"], [item["title"] for item in open_items], base, account.get("preferred_language") or "vi")
+        store.db.execute("INSERT OR IGNORE INTO reminder_emails(email_id, user_id, local_date, items, status, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                         (str(uuid.uuid4()), row["user_id"], day, len(open_items), "SENT" if ok else "FAILED", now.isoformat()))
+        sent += 1 if ok else 0
+    return sent
 
 
 def zone_of(name: str) -> ZoneInfo:
