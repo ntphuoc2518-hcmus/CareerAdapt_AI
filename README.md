@@ -1,9 +1,9 @@
 # CareerAdapt AI
 
-Phiên bản 5.97.0 (29/11/2026). Triển khai công khai: `docs/TRIEN_KHAI.md`. Lịch sử thay đổi và kết quả kiểm định: `CAREERADAPT_AI_FINAL_AUDIT_REPORT.md` (mới nhất), `FINAL_IMPLEMENTATION_AND_UPGRADE_REPORT.md`, `UPGRADE_REPORT.md`, `CAREERADAPT_AI_FULL_SYSTEM_AUDIT_REPORT.md`, `AUDIT_REPORT.md`.
+Phiên bản 5.97.0 (29/11/2026). Triển khai công khai: `docs/TRIEN_KHAI.md`.
 
 Hệ thống phát triển năng lực Data Analyst bằng đánh giá có bằng chứng, mục tiêu theo JD và lộ trình học cá nhân hóa.
-Đồ án môn Tư duy Tính toán, HCMUS. Đặc tả: `CareerAdapt_AI_v1_upgrade.pdf`.
+Đồ án môn Tư duy Tính toán, HCMUS.
 
 Hệ thống có hai màn hình. Màn hình chính gồm Bảng điều khiển, Quy trình Career Adapt, Kế hoạch Career Adapt, Tài nguyên và Tài khoản. Màn hình phụ là không gian riêng của quy trình: báo cáo kỹ năng → chọn JD → làm bài kiểm tra một lần → xem kết quả → tạo lộ trình → hoàn tất. Sau đó người học theo lộ trình, đặt chu kỳ, làm mini-test ở mục Kế hoạch.
 
@@ -92,8 +92,6 @@ Sao chép `.env.example` thành `.env` nếu cần đổi cấu hình.
 | `CAREERADAPT_SANDBOX` | Nơi chạy code SQL và Python của người học: `process` (mặc định, tiến trình con), `docker` (container, thiếu Docker thì không chạy code) hoặc `auto` (container nếu có, không thì tiến trình con). |
 | `CAREERADAPT_SANDBOX_IMAGE`, `CAREERADAPT_DOCKER_BIN` | Tên image sandbox (mặc định `careeradapt-sandbox:1`, dựng bằng `docker build -t careeradapt-sandbox:1 sandbox`) và lệnh Docker. |
 | `CAREERADAPT_TRUSTED_PROXIES` | Reverse proxy được phép gửi `X-Forwarded-For`, để giới hạn đăng nhập tính theo IP thật của người dùng. Mặc định `127.0.0.1`. |
-
-Để thử nghiệm mà không chạm vào dữ liệu thật, chạy `python scripts/dev_server_isolated.py`. Lệnh này mở cổng 8765, dùng thư mục dữ liệu tạm và bật công cụ trình diễn.
 
 ## Kiểm thử
 

@@ -37,3 +37,15 @@ Thumbs.db
 # --- 5.87: backups and server logs hold real user data ---
 backups/
 logs/
+
+# --- Materials kept on the team's machines, not needed to run the app (removed from the repository 2026-11-29) ---
+/*.pdf
+/AUDIT_REPORT.md
+/CAREERADAPT_AI_FINAL_AUDIT_REPORT.md
+/CAREERADAPT_AI_FULL_SYSTEM_AUDIT_REPORT.md
+/FINAL_IMPLEMENTATION_AND_UPGRADE_REPORT.md
+/UPGRADE_REPORT.md
+/docs/*
+!/docs/TRIEN_KHAI.md
+/scripts/demo_server.py
+/scripts/dev_server_isolated.py
