@@ -4166,5 +4166,17 @@
 "chưa khai": "not declared",
 "không yêu cầu": "not required",
 "{0}: bạn khai {1}, JD cần {2}": "{0}: you declared {1}, the JD needs {2}",
-"Chỉ đọc dữ liệu của bạn": "Reads only your own data"
+"Chỉ đọc dữ liệu của bạn": "Reads only your own data",
+"(hôm nay)": "(today)",
+"({0} ngày trước)": "({0} days ago)",
+"Bật để nhận một email khi bạn ngừng học một thời gian.": "Turn on to get one email when you stop studying for a while.",
+"Chưa có buổi học nào.": "No study session yet.",
+"Lần học gần nhất: {0}{1}.": "Last studied: {0}{1}.",
+"Nhắc qua email khi tôi ngừng học": "Email me when I stop studying",
+"Nếu bạn không học {0} ngày, bạn nhận một email nhắc kèm bài tiếp theo. Mỗi lần ngừng học chỉ một email.": "If you do not study for {0} days, you get one reminder email with your next lesson. One email per break.",
+"Sẽ nhắc sau {0} ngày không học.": "You will be reminded after {0} days without studying.",
+"Số ngày không học trước khi gửi email": "Days without studying before the email",
+"Đã bật email nhắc khi bạn ngừng học.": "Email reminder when you stop studying is on.",
+"Đã tắt email nhắc khi ngừng học.": "Email reminder when you stop studying is off.",
+"Số ngày phải là 3, 5, 7 hoặc 14.": "The number of days must be 3, 5, 7 or 14."
 }

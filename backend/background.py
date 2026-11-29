@@ -104,11 +104,19 @@ def send_digests() -> int:
     """5.91: opt-in reminder emails; a mail problem is logged and never stops the rest of the tick."""
     from backend.learning_cycle_service import send_email_digests
 
+    from backend.learning_cycle_service import send_inactivity_emails
+
+    sent = 0
     try:
-        return send_email_digests()
+        sent += send_email_digests()
     except Exception:  # noqa: BLE001
         logger.exception("Reminder digest failed")
-        return 0
+    # 5.98: the opt-in "you have not studied for a while" email, isolated the same way.
+    try:
+        sent += send_inactivity_emails()
+    except Exception:  # noqa: BLE001
+        logger.exception("Inactivity email failed")
+    return sent
 
 
 TICK_LEASE = "background-tick"

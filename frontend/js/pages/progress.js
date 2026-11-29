@@ -77,7 +77,20 @@ function inbox(reminders) {
     return `<div class="rm-inbox-head"><h2 class="h-ic">${icon("bell")}<span>Việc cần xử lý</span></h2>${clear}</div><div class="rm-tabs" role="tablist" aria-label="Lọc nhắc nhở">${tabs}</div>${list}${snoozed}`;
 }
 
-function settingsCard(preferences) {
+/* 5.98: one email when the learner has not studied for the number of days they pick. The last study moment comes
+   from the server (their own sessions, practice, checks and progress); nothing is counted here except whole days. */
+function idleSetting(preferences, reminders) {
+    const on = Boolean(preferences.inactivity_email);
+    const choices = reminders.inactivity_day_choices || [3, 5, 7, 14];
+    const last = reminders.last_learning_at;
+    const ago = last ? Math.max(0, Math.floor((Date.now() - new Date(last).getTime()) / 86400000)) : null;
+    const lastLine = last ? `Lần học gần nhất: ${fmtDate(last)}${ago ? ` (${ago} ngày trước)` : " (hôm nay)"}.` : "Chưa có buổi học nào.";
+    const days = on ? `<div class="rm-idle-days" role="group" aria-label="Số ngày không học trước khi gửi email">${choices.map(day => `<button type="button" class="rm-idle-day" data-act="idle-days" data-days="${day}" aria-pressed="${day === preferences.inactivity_days}">${day} ngày</button>`).join("")}</div>` : "";
+    return `<div class="rm-idle"><button type="button" class="rm-switch" role="switch" aria-checked="${on}" data-act="toggle-idle"><span class="rm-switch-track" aria-hidden="true"></span><span class="rm-switch-label">Nhắc qua email khi tôi ngừng học</span></button>
+        ${days}<p class="rm-idle-note">${icon("clock")}<span>${on ? `Nếu bạn không học ${preferences.inactivity_days} ngày, bạn nhận một email nhắc kèm bài tiếp theo. Mỗi lần ngừng học chỉ một email.` : "Bật để nhận một email khi bạn ngừng học một thời gian."} ${lastLine}</span></p></div>`;
+}
+
+function settingsCard(preferences, reminders = {}) {
     const rows = Object.keys(KIND_LABELS).map(kind => {
         const on = Boolean(preferences.enabled_kinds[kind]);
         return `<button type="button" class="rm-switch" role="switch" aria-checked="${on}" data-act="toggle-kind" data-kind="${kind}"><span class="rm-switch-track" aria-hidden="true"></span><span class="rm-switch-label">${KIND_LABELS[kind]}</span></button>`;
@@ -85,8 +98,8 @@ function settingsCard(preferences) {
     // 5.91: an opt-in morning email with the open reminders.
     const email = Boolean(preferences.email_digest);
     const digest = `<button type="button" class="rm-switch" role="switch" aria-checked="${email}" data-act="toggle-digest"><span class="rm-switch-track" aria-hidden="true"></span><span class="rm-switch-label">Gửi tóm tắt qua email mỗi sáng</span></button>`;
-    return `<section class="card rm-side rm-settings"><h2 class="h-ic">${icon("filter")}<span>Thiết lập nhắc</span></h2><div class="rm-switches">${rows}${digest}</div>
-        <p class="sub small"><span>Chu kỳ ôn tập mặc định: ${preferences.default_cycle_days} ngày · Múi giờ: ${esc(preferences.timezone)}.</span> <span>${email ? "Mỗi sáng có việc cần làm, bạn nhận một email (tối đa một email mỗi ngày)." : "Nhắc chỉ hiện trong ứng dụng, không gửi email."}</span></p>
+    return `<section class="card rm-side rm-settings"><h2 class="h-ic">${icon("filter")}<span>Thiết lập nhắc</span></h2><div class="rm-switches">${rows}${digest}</div>${idleSetting(preferences, reminders)}
+        <p class="sub small"><span>Chu kỳ ôn tập mặc định: ${preferences.default_cycle_days} ngày · Múi giờ: ${esc(preferences.timezone)}.</span> <span>${email ? "Mỗi sáng có việc cần làm, bạn nhận một email (tối đa một email mỗi ngày)." : preferences.inactivity_email ? "" : "Nhắc chỉ hiện trong ứng dụng, không gửi email."}</span></p>
         <a class="btn btn-secondary btn-sm" href="#/profile">Đổi chu kỳ và múi giờ</a></section>`;
 }
 
@@ -221,7 +234,7 @@ export async function renderProgress() {
                 <section class="card rm-side"><h2 class="h-ic">${icon("quiz")}<span>Mini-test</span></h2>${tests}</section>
             </div>
         </div>
-        ${settingsCard(reminders.preferences)}
+        ${settingsCard(reminders.preferences, reminders)}
         <div class="rm-more" role="group" aria-label="Xem thêm">
             ${moreButton("log", "clock", "Nhật ký hoạt động", `${log.allTotal} hoạt động`)}
             ${moreButton("skills", "chart", "Thay đổi mức kỹ năng", `${skills.skills.length} kỹ năng`)}
@@ -272,6 +285,15 @@ export async function renderProgress() {
                 const turnOn = element.getAttribute("aria-checked") !== "true";
                 await api("/me/reminder-preferences", { method: "PUT", body: { email_digest: turnOn } });
                 await reload(turnOn ? "Đã bật email tóm tắt mỗi sáng." : "Đã tắt email tóm tắt.", "good");
+            }),
+            "toggle-idle": element => withBusy(element, async () => {
+                const turnOn = element.getAttribute("aria-checked") !== "true";
+                await api("/me/reminder-preferences", { method: "PUT", body: { inactivity_email: turnOn } });
+                await reload(turnOn ? "Đã bật email nhắc khi bạn ngừng học." : "Đã tắt email nhắc khi ngừng học.", "good");
+            }),
+            "idle-days": element => withBusy(element, async () => {
+                await api("/me/reminder-preferences", { method: "PUT", body: { inactivity_days: Number(element.dataset.days) } });
+                await reload(`Sẽ nhắc sau ${element.dataset.days} ngày không học.`, "good");
             }),
             "toggle-kind": element => withBusy(element, async () => {
                 const turnOn = element.getAttribute("aria-checked") !== "true";

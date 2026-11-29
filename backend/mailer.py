@@ -107,6 +107,28 @@ DIGEST_BODY = {
 }
 
 
+INACTIVITY_SUBJECT = {"vi": "CareerAdapt AI: đã {days} ngày bạn chưa học", "en": "CareerAdapt AI: you have not studied for {days} days"}
+INACTIVITY_BODY = {
+    "vi": ("Xin chào {name},\n\nĐã {days} ngày kể từ lần học gần nhất của bạn trên CareerAdapt AI.{next}\n\n"
+           "Chỉ cần 15 phút hôm nay để giữ nhịp học. Mở lộ trình học tập: {link}\n\n"
+           "Bạn nhận email này vì đã bật \"Nhắc qua email khi tôi ngừng học\" trong Thiết lập nhắc. Mỗi lần ngừng học bạn chỉ nhận một email. "
+           "Tắt hoặc đổi số ngày tại: {settings}"),
+    "en": ("Hello {name},\n\nIt has been {days} days since you last studied on CareerAdapt AI.{next}\n\n"
+           "Fifteen minutes today is enough to keep your rhythm. Open your learning roadmap: {link}\n\n"
+           "You get this email because you turned on \"Email me when I stop studying\" in reminder settings. You get one email per break. "
+           "Turn it off or change the number of days at: {settings}"),
+}
+INACTIVITY_NEXT = {"vi": "\n\nBài tiếp theo trong lộ trình: {title}", "en": "\n\nNext lesson in your roadmap: {title}"}
+
+
+def send_inactivity_reminder(email: str, name: str, days: int, next_title: str | None, base: str, language: str = "vi") -> bool:
+    """5.98: the "you have not studied for a while" email (opt-in; see learning_cycle_service.send_inactivity_emails)."""
+    language = language if language in INACTIVITY_BODY else "vi"
+    following = INACTIVITY_NEXT[language].format(title=next_title) if next_title else ""
+    body = INACTIVITY_BODY[language].format(name=name, days=days, next=following, link=f"{base}/app#/plan/da/roadmap", settings=f"{base}/app#/plan/da/progress")
+    return _send(email, INACTIVITY_SUBJECT[language].format(days=days), body, "Inactivity reminder")
+
+
 def send_reminder_digest(email: str, name: str, titles: list[str], base: str, language: str = "vi") -> bool:
     language = language if language in DIGEST_BODY else "vi"
     items = "\n".join(f"- {title}" for title in titles)

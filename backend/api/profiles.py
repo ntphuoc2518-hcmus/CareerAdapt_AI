@@ -360,6 +360,7 @@ def _more_exported(key: str) -> dict:
         "feedback": query("SELECT kind, message, page, status, admin_note, created_at FROM feedback WHERE user_id = ?", (key,)),
         "public_profile_links": query("SELECT created_at, revoked_at, show_full_name FROM public_profiles WHERE user_id = ?", (key,)),
         "reminder_emails": query("SELECT local_date, items, status FROM reminder_emails WHERE user_id = ?", (key,)),
+        "inactivity_emails": query("SELECT since, idle_days, status, created_at FROM inactivity_emails WHERE user_id = ?", (key,)),
     }
 
 

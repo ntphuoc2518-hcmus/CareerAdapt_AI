@@ -19,7 +19,7 @@ from backend.clock import utcnow
 from backend.database import dumps
 from backend.engine.test_engine import estimate_level, public_item, score_item
 from backend.learning_cycle_service import (
-    ALLOWED_PRESET_CYCLES, MAX_CYCLE_DAYS, MIN_CYCLE_DAYS, PASS_THRESHOLD, REMINDER_KINDS, _checkin_view, _supersede, active_checkin, create_checkin,
+    ALLOWED_PRESET_CYCLES, INACTIVITY_DAY_CHOICES, MAX_CYCLE_DAYS, MIN_CYCLE_DAYS, PASS_THRESHOLD, REMINDER_KINDS, last_learning_at, _checkin_view, _supersede, active_checkin, create_checkin,
     get_preferences, local_today, reminder_view, apply_kind_preferences, run_scan, save_preferences, validate_cycle, zone_of,
 )
 from backend.lesson_checks import LESSON_CHECK_KIND, QUIZ_LEVEL_CEILING
@@ -50,6 +50,8 @@ class PreferenceRequest(BaseModel):
     default_cycle_days: Optional[int] = None
     enabled_kinds: Optional[dict[str, bool]] = None
     email_digest: Optional[bool] = None
+    inactivity_email: Optional[bool] = None
+    inactivity_days: Optional[int] = None
 
 
 class MicroSubmission(BaseModel):
@@ -158,6 +160,9 @@ def list_reminders(current_user: AuthenticatedUser = Depends(get_current_user)):
         "overdue_count": sum(1 for item in active if item["state"] == "OVERDUE"),
         "upcoming": [_checkin_view(row) for row in store.db.query("SELECT * FROM learning_checkins WHERE user_id = ? AND status = 'SCHEDULED' ORDER BY due_at", (user,))],
         "preferences": preferences,
+        # 5.98: for the "email me when I stop studying" setting.
+        "inactivity_day_choices": list(INACTIVITY_DAY_CHOICES),
+        "last_learning_at": (last.isoformat() if (last := last_learning_at(user)) else None),
     }
 
 
@@ -212,7 +217,9 @@ def dismiss_reminder(reminder_id: str, current_user: AuthenticatedUser = Depends
 
 @router.get("/me/reminder-preferences")
 def read_preferences(current_user: AuthenticatedUser = Depends(get_current_user)):
-    return {**get_preferences(current_user.user_id), "preset_cycles": list(ALLOWED_PRESET_CYCLES), "min_cycle_days": MIN_CYCLE_DAYS, "max_cycle_days": MAX_CYCLE_DAYS, "kinds": list(REMINDER_KINDS)}
+    last = last_learning_at(str(current_user.user_id))
+    return {**get_preferences(current_user.user_id), "preset_cycles": list(ALLOWED_PRESET_CYCLES), "min_cycle_days": MIN_CYCLE_DAYS, "max_cycle_days": MAX_CYCLE_DAYS, "kinds": list(REMINDER_KINDS),
+            "inactivity_day_choices": list(INACTIVITY_DAY_CHOICES), "last_learning_at": last.isoformat() if last else None}
 
 
 @router.put("/me/reminder-preferences")
@@ -231,6 +238,12 @@ def update_preferences(body: PreferenceRequest, current_user: AuthenticatedUser 
         preferences["enabled_kinds"] = {kind: bool(body.enabled_kinds.get(kind, preferences["enabled_kinds"].get(kind, True))) for kind in REMINDER_KINDS}
     if body.email_digest is not None:
         preferences["email_digest"] = body.email_digest
+    if body.inactivity_days is not None:
+        if body.inactivity_days not in INACTIVITY_DAY_CHOICES:
+            raise HTTPException(status_code=422, detail="Số ngày phải là 3, 5, 7 hoặc 14.")
+        preferences["inactivity_days"] = body.inactivity_days
+    if body.inactivity_email is not None:
+        preferences["inactivity_email"] = body.inactivity_email
     saved = save_preferences(current_user.user_id, preferences)
     apply_kind_preferences(current_user.user_id, preferences)
     return saved

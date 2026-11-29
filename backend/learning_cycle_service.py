@@ -31,6 +31,13 @@ PASS_THRESHOLD = policy.MINI_TEST_PASS_SCORE
 RECENT_MINI_TESTS_EXCLUDED = 3
 DUE_SOON_DAYS = 2
 REMINDER_KINDS = ("MINI_TEST", "ACTIVITY_DUE", "SCHEDULE")
+# 5.98: "you have not studied for N days" email. The learner turns it on and picks N.
+INACTIVITY_DAY_CHOICES = (3, 5, 7, 14)
+DEFAULT_INACTIVITY_DAYS = 7
+# The learner's own study actions; the plan events are the starting point for someone who has not studied yet.
+LEARNING_EVENTS = ("STUDY_STARTED", "STUDY_ENDED", "UPDATE_PROGRESS", "SUBMIT_PRACTICE", "MINI_TEST_SUBMITTED", "LESSON_CHECK_SUBMITTED",
+                   "TEST_SUBMITTED", "FINAL_STARTED", "FINAL_GRADED")
+PLAN_EVENTS = ("PROCESS_COMPLETED", "GENERATE_ROADMAP", "ROADMAP_REPLANNED")
 
 
 def _user(user_id: uuid.UUID) -> str:
@@ -40,7 +47,9 @@ def _user(user_id: uuid.UUID) -> str:
 def get_preferences(user_id: uuid.UUID) -> dict:
     row = store.db.one("SELECT payload FROM reminder_preferences WHERE user_id = ?", (_user(user_id),))
     # email_digest (5.91): off unless the learner turns it on.
-    defaults = {"timezone": DEFAULT_TIMEZONE, "default_cycle_days": DEFAULT_CYCLE_DAYS, "enabled_kinds": {kind: True for kind in REMINDER_KINDS}, "email_digest": False}
+    # inactivity_email (5.98): off unless the learner turns it on; inactivity_days is one of INACTIVITY_DAY_CHOICES.
+    defaults = {"timezone": DEFAULT_TIMEZONE, "default_cycle_days": DEFAULT_CYCLE_DAYS, "enabled_kinds": {kind: True for kind in REMINDER_KINDS}, "email_digest": False,
+                "inactivity_email": False, "inactivity_days": DEFAULT_INACTIVITY_DAYS}
     return {**defaults, **json.loads(row["payload"])} if row else defaults
 
 
@@ -92,6 +101,87 @@ def send_email_digests(now: Optional[datetime] = None) -> int:
         ok = send_reminder_digest(account["email"], account["full_name"], [item["title"] for item in open_items], base, account.get("preferred_language") or "vi")
         store.db.execute("INSERT OR IGNORE INTO reminder_emails(email_id, user_id, local_date, items, status, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                          (str(uuid.uuid4()), row["user_id"], day, len(open_items), "SENT" if ok else "FAILED", now.isoformat()))
+        sent += 1 if ok else 0
+    return sent
+
+
+def _instant(value: Optional[str]) -> Optional[datetime]:
+    if not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def last_learning_at(user_id: str) -> Optional[datetime]:
+    """5.98: the learner's latest own study action, read from their rows only (study sessions including the running
+    timer's heartbeat, practice answers, submitted mini-tests and lesson checks, progress updates, logged study events).
+    Before any of that, the moment the plan was made. None when the learner has neither."""
+    events = LEARNING_EVENTS + PLAN_EVENTS
+    marks = ", ".join("?" * len(events))
+    found = [
+        (store.db.one(f"SELECT MAX(time) AS at FROM history_events WHERE user_id = ? AND event IN ({marks})", (user_id, *events)) or {}).get("at"),
+        *(store.db.one("SELECT MAX(started_at) AS a, MAX(last_heartbeat_at) AS b, MAX(ended_at) AS c FROM study_sessions WHERE user_id = ?", (user_id,)) or {}).values(),
+        (store.db.one("SELECT MAX(created_at) AS at FROM practice_attempts WHERE user_id = ?", (user_id,)) or {}).get("at"),
+        (store.db.one("SELECT MAX(submitted_at) AS at FROM micro_assessments WHERE user_id = ?", (user_id,)) or {}).get("at"),
+        (store.db.one("SELECT MAX(created_at) AS at FROM progress_records WHERE user_id = ?", (user_id,)) or {}).get("at"),
+    ]
+    moments = [moment for moment in (_instant(value) for value in found) if moment]
+    return max(moments) if moments else None
+
+
+def send_inactivity_emails(now: Optional[datetime] = None) -> int:
+    """5.98: one email when a learner who turned it on has not studied for their chosen number of days.
+
+    One email per break in study: the log is keyed on the last study moment, so studying again starts a new break and
+    a learner who stays away is not mailed again. Sent after the local reminder hour, only to a confirmed, active
+    address, and only while the roadmap still has lessons left. A failed send is logged and not retried."""
+    from backend import config
+    from backend.accounts import account_for_external_sign_in, get_account_profile
+    from backend.learning_journey import journey
+    from backend.mailer import send_inactivity_reminder
+
+    now = now or utcnow()
+    base = config.PUBLIC_URL or (None if config.ENVIRONMENT == "production" else f"http://127.0.0.1:{config.PORT}")
+    if not base:
+        return 0
+    sent = 0
+    for row in store.db.query("SELECT user_id, payload FROM reminder_preferences"):
+        preferences = json.loads(row["payload"])
+        if not preferences.get("inactivity_email"):
+            continue
+        days = preferences.get("inactivity_days")
+        days = days if days in INACTIVITY_DAY_CHOICES else DEFAULT_INACTIVITY_DAYS
+        try:
+            local = now.astimezone(zone_of(preferences.get("timezone") or DEFAULT_TIMEZONE))
+        except ValueError:
+            continue
+        if local.hour < REMINDER_LOCAL_HOUR:
+            continue
+        last = last_learning_at(row["user_id"])
+        if last is None or now - last < timedelta(days=days):
+            continue
+        since = last.isoformat()
+        if store.db.one("SELECT 1 AS done FROM inactivity_emails WHERE user_id = ? AND since = ?", (row["user_id"], since)):
+            continue
+        account = get_account_profile(row["user_id"])
+        if not account or (config.REQUIRE_EMAIL_VERIFICATION and not account.get("email_verified_at")):
+            continue
+        if (account_for_external_sign_in(account["email"]) or {}).get("disabled"):
+            continue
+        try:
+            overview = journey(uuid.UUID(row["user_id"]))
+        except Exception:  # noqa: BLE001 - a learner whose plan cannot be read is skipped, never the whole run
+            continue
+        if not overview or not overview.get("lessons_total") or overview["lessons_done"] >= overview["lessons_total"]:
+            continue
+        idle_days = (now - last).days
+        next_title = (overview.get("next_lesson") or {}).get("title")
+        ok = send_inactivity_reminder(account["email"], account["full_name"], idle_days, next_title, base, account.get("preferred_language") or "vi")
+        store.db.execute("INSERT OR IGNORE INTO inactivity_emails(email_id, user_id, since, idle_days, status, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                         (str(uuid.uuid4()), row["user_id"], since, idle_days, "SENT" if ok else "FAILED", now.isoformat()))
         sent += 1 if ok else 0
     return sent
 

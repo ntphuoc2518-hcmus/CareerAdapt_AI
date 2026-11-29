@@ -272,6 +272,8 @@ USER_TABLES = (
     ("lesson_notes", "user_id"), ("resource_marks", "user_id"),
     # 5.93 (security review): group C data. Without these an erased learner's shared profile link kept working.
     ("feedback", "user_id"), ("public_profiles", "user_id"), ("reminder_emails", "user_id"),
+    # 5.98: the inactivity email log is the learner's data too (erased and exported with the rest).
+    ("inactivity_emails", "user_id"),
 )
 SUBMISSION_TABLES = ("submission_answers", "test_case_results", "rubric_scores", "ai_feedback_traces")
 
@@ -335,7 +337,8 @@ CREATE TABLE IF NOT EXISTS work_leases (lease_key TEXT PRIMARY KEY, owner TEXT N
 
 
 # Group C (5.89-5.91): learners' feedback, opt-in public skill profiles and the log of reminder emails sent.
-COMMUNITY_SCHEMA_VERSION = 1
+# Version 2 (5.98): the log of "you have not studied for a while" emails, one row per break in study.
+COMMUNITY_SCHEMA_VERSION = 2
 COMMUNITY_SCHEMA = """
 CREATE TABLE IF NOT EXISTS feedback (
     feedback_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('BUG', 'IDEA', 'CONTENT', 'OTHER')),
@@ -353,6 +356,10 @@ CREATE INDEX IF NOT EXISTS idx_public_profile_user ON public_profiles(user_id, r
 CREATE TABLE IF NOT EXISTS reminder_emails (
     email_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, local_date TEXT NOT NULL, items INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
     UNIQUE (user_id, local_date)
+);
+CREATE TABLE IF NOT EXISTS inactivity_emails (
+    email_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, since TEXT NOT NULL, idle_days INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
+    UNIQUE (user_id, since)
 );
 """
 
@@ -404,7 +411,7 @@ class Database:
         self.set_meta("contrib_schema_version", str(CONTRIB_SCHEMA_VERSION))
 
     def _migrate_community(self) -> None:
-        """Add the group C tables (5.89), backing up first. Add-only, nothing existing changes."""
+        """Add the group C tables (5.89; inactivity_emails in 5.98), backing up first. Add-only, nothing existing changes."""
         if int(self.get_meta("community_schema_version") or 0) >= COMMUNITY_SCHEMA_VERSION:
             return
         self._backup(f"pre-community{COMMUNITY_SCHEMA_VERSION}")
