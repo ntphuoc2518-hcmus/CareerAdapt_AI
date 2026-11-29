@@ -3221,3 +3221,57 @@ Với 3.000 học viên, trang nhanh hơn khoảng 40–60 lần.
   - 3.000 học viên xếp hạng dưới 0,5 giây.
 - Các test xếp hạng cũ (`test_insights.py`, `test_v586_rank.py`) vẫn đạt.
 - Toàn bộ bộ test: 1431 passed, 10 skipped (14 phút 27 giây).
+
+## Bổ sung 29/11/2026 · Phiên bản 5.95.0: Giao diện Khoảng cách kỹ năng
+
+**Yêu cầu:** nâng cấp giao diện phần Khoảng cách kỹ năng trong Kế hoạch Career Adapt.
+
+**Thay đổi (chỉ giao diện, không đổi API hay cách tính):**
+
+- Biểu đồ thành **bậc thang ba bậc** cho mỗi kỹ năng (mức 0→1, 1→2, 2→3). Mỗi bậc có một trong bốn trạng thái: đã có (xanh lá khi đạt mục tiêu), còn thiếu (màu cam **có vân sọc**, đọc được cả khi không phân biệt màu hoặc in đen trắng), trên mức JD cần (không bắt buộc), và chưa đánh giá (viền đứt). Kỹ năng chưa đo không có chấm mức, không bị vẽ như mức 0.
+- Mỗi kỹ năng là một thẻ: biểu tượng kỹ năng, tên, nhãn Cốt lõi, **nhãn Ưu tiên 1/2**, trọng số; bên phải là trạng thái và dòng "Mức hiện tại → mục tiêu".
+- Các ô đếm (Còn thiếu, Đạt mục tiêu, Chưa đánh giá) thành **nút lọc**, thêm nút Tất cả. Lọc chỉ ẩn dòng, giữ nguyên thứ tự máy chủ; nhóm trống thì nút bị vô hiệu.
+- Ô **"Nên học trước"** dưới biểu đồ: hai kỹ năng ưu tiên (cùng danh sách với mục Kỹ năng ưu tiên) và nút Xem lộ trình học tập. Nếu chưa có bằng chứng thì gợi ý làm bài kiểm tra; nếu đã đạt hết thì dẫn sang Xếp hạng và lương.
+- Kỹ năng ưu tiên lấy theo thứ tự máy chủ trả về (điểm ưu tiên, cốt lõi, trọng số) qua một hàm dùng chung `topGaps`; trang không tự xếp lại.
+
+**Kiểm tra:**
+
+- `tests/test_v595_gap_ui.py` (6 test): bậc thang chỉ dựa trên mức máy chủ, vân sọc cho phần thiếu, ưu tiên theo thứ tự máy chủ, lọc chỉ ẩn dòng, các móc của Trợ lý và hiệu ứng vẫn khớp, chuỗi mới có bản dịch.
+- Chạy trên bản sao dữ liệu: desktop 1440px sáng và tối, điện thoại 390px, tiếng Anh; không lỗi console, không tràn ngang; lọc ẩn đúng dòng; bấm một kỹ năng mở đúng dòng trong bảng chi tiết.
+
+## Bổ sung 29/11/2026 · Phiên bản 5.96.0: Giao diện Khai báo và JD
+
+**Yêu cầu:** nâng cấp giao diện phần Khai báo và JD trong Kế hoạch Career Adapt.
+
+**Thay đổi (chỉ giao diện, không đổi API hay cách tính):**
+
+- Thẻ **Bạn khai so với JD**: mỗi kỹ năng là một thẻ có biểu tượng, nhãn Cốt lõi, loại yêu cầu (Bắt buộc/Ưu tiên) và trọng số; bên dưới là **hai thang ba bậc** đặt cùng thang đo (mức tự khai và mức JD cần) cùng con số; góc phải là nhãn chênh lệch (Thấp hơn JD n mức, Bằng mức JD, Cao hơn JD n mức, Chưa khai, Không có trong JD). Chênh lệch chỉ là hiệu của hai con số đã khai, không phải mức đã xác thực.
+- Hai ô đếm phía trên: số kỹ năng tự khai bằng hoặc cao hơn JD, số kỹ năng tự khai thấp hơn JD.
+- Hộp **"Mức tự khai chưa được xác thực"** kèm nút Xem mức đã xác thực (dẫn sang Khoảng cách kỹ năng), và cách khai.
+- Thẻ **JD mục tiêu**: tên JD, nhà tuyển dụng, phiên bản, nguồn; tóm tắt trong khung riêng; **thanh trọng số kỹ năng** (một thanh xếp chồng, mỗi kỹ năng một màu trong bảng màu đã kiểm định của biểu đồ, có chú giải tên và % nên không phụ thuộc màu); các yêu cầu khác chưa có bài đo dạng thẻ viền đứt; nút Phân tích JD của tôi giữ nguyên.
+- Kết quả bài làm vẫn dùng `meter()` và các lớp `.ov-meter`, `.ov-col` như cũ.
+- Sửa thêm cho 5.95: một chú thích trong `charts.js` có chữ tiếng Việt trong ngoặc kép khiến `test_i18n_literals` báo thiếu bản dịch; đã viết lại chú thích.
+
+**Kiểm tra:**
+
+- `tests/test_v596_overview_ui.py` (5 test): chênh lệch chỉ từ hai con số đã khai, nhãn chưa xác thực và liên kết sang Khoảng cách kỹ năng, trọng số hiển thị đúng giá trị máy chủ và có chú giải, Kết quả bài làm vẫn dùng mẫu cũ, chuỗi mới có bản dịch.
+- Chạy trên bản sao dữ liệu: desktop sáng và tối, điện thoại 390px, tiếng Anh; không lỗi console, không tràn ngang.
+
+## Bổ sung 29/11/2026 · Phiên bản 5.97.0: Thanh tổng quan và dải Trợ lý AI
+
+**Yêu cầu:** nâng cấp, chỉnh sửa giao diện thanh tổng quan (đầu mỗi mục của Kế hoạch) và dải Trợ lý AI ngay bên dưới.
+
+**Lỗi đã sửa:** khi menu Kế hoạch mở, ô "Hoàn tất" làm ngày (ví dụ 23/11/2026) tràn ra ngoài ô. Nguyên nhân: quy tắc `.view-shell.has-side .rm-kpi b` (20px) thắng quy tắc chữ nhỏ `.rm-kpi b.is-text`. Thêm quy tắc riêng cho chữ và ngày khi có menu; đo trên trình duyệt ở 1920, 1440, 1100, 768 và 390px, có và không thu gọn menu: ngày dài nhất đều nằm gọn trong ô.
+
+**Thanh tổng quan (dùng chung cho các trang có `pageHero`):**
+
+- Nền có lưới chấm mờ ở bên phải; ô số liệu có nền chuyển sắc nhẹ và nhấc lên khi rê chuột.
+- Tùy chọn mới `meta`: các thông tin ngắn dạng nhãn có biểu tượng dưới tiêu đề. Mục Khai báo và JD dùng cho nhà tuyển dụng, nguồn JD và phiên bản.
+
+**Dải Trợ lý AI (mọi mục của Kế hoạch):**
+
+- Viền chuyển sắc tím sang xanh; dòng **"Chỉ đọc dữ liệu của bạn"** ở góc phải (đúng với công cụ của Trợ lý: chỉ đọc dữ liệu của chính người học).
+- Câu hỏi gợi ý đầu tiên là nút chính (nền chuyển sắc); nút "Hỏi điều khác" có dạng ô nhập với mũi tên gửi.
+- Mọi nút vẫn gửi đúng tác vụ hoặc câu hỏi cố định tới Trợ lý thật như trước; không đổi logic.
+
+**Kiểm tra:** `tests/test_v597_hero_advisor.py` (3 test); chụp trên bản sao dữ liệu các mục Khai báo và JD, Kết quả bài làm, Khoảng cách kỹ năng, Lộ trình, Nhắc nhở ở 1440px sáng, Khai báo và JD ở tối, 1100px và 390px; không lỗi console.

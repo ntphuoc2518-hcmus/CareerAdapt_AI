@@ -1,5 +1,5 @@
 /** Kế hoạch Career Adapt: what the finished process produced. Gap, roadmap and progress reuse their pages. */
-import { alertBox, api, emptyView, esc, fmtDate, fmtDateTime, formatText, register, setSubnav, setView, skillName, SOURCE_TYPES, withBusy } from "../core.js";
+import { alertBox, api, emptyView, esc, fmtDate, fmtDateTime, formatText, register, REQUIREMENT_TYPES, setSubnav, setView, skillName, SOURCE_TYPES, withBusy } from "../core.js";
 import { openAssistantTask } from "../assistant.js";
 import { icon, skillTile, tile, aiAvatar } from "../icons.js";
 import { renderReview } from "./exam.js";
@@ -9,6 +9,7 @@ import { basisCard, levelOf, openLevelGuide, renderRank, standing } from "./rank
 import { openResetDialog } from "./process.js";
 import { renderRoadmap } from "./roadmap.js";
 import { pageHero } from "../hero.js";
+import { SERIES } from "../charts.js";
 import { syncPlanMenu } from "../layout.js";
 import { disclose } from "../disclose.js";
 import { mountPlanAdvisor } from "../plan-advisor.js";
@@ -44,36 +45,84 @@ function meter(level, kind) {
     return `<span class="ov-meter is-${kind}" role="img" aria-label="${METER_LABELS[kind]}: mức ${value}/3"><span class="ov-dots" aria-hidden="true">${[1, 2, 3].map(step => `<i class="${step <= value ? "is-on" : ""}"></i>`).join("")}</span><b>${value}</b></span>`;
 }
 
+/* 5.96: one row per skill compares the two declared numbers on the same three-step scale (what you reported, what the
+   JD asks). Only their difference is derived here; nothing is verified on this page, so the page says so and links
+   to Khoảng cách kỹ năng for the verified levels. */
+const ladder = (level, kind) => `<span class="ov-ladder is-${kind}" aria-hidden="true">${[1, 2, 3].map(step => `<i class="${step <= (Number(level) || 0) ? "is-on" : ""}"></i>`).join("")}</span>`;
+
+function compareChip(self, need) {
+    if (!need) return '<span class="badge badge-muted">Không có trong JD</span>';
+    if (!self) return '<span class="badge badge-muted">Chưa khai</span>';
+    const diff = Number(self.level) - Number(need.target_level);
+    if (diff === 0) return '<span class="badge badge-good">Bằng mức JD</span>';
+    return diff < 0 ? `<span class="badge badge-warn">Thấp hơn JD ${-diff} mức</span>` : `<span class="badge badge-info">Cao hơn JD ${diff} mức</span>`;
+}
+
 function skillTable(run) {
     const declared = new Map(run.skills.map(item => [item.skill_code, item]));
     const required = new Map(((run.jd || {}).requirements || []).map(item => [item.skill_code, item]));
     const codes = [...required.keys(), ...[...declared.keys()].filter(code => !required.has(code))];
     if (!codes.length) return `<section class="card ov-skills">${emptyView("Không có", "Bạn chưa khai báo kỹ năng nào.")}</section>`;
+    const both = codes.filter(code => declared.has(code) && required.has(code));
+    const atLeast = both.filter(code => Number(declared.get(code).level) >= Number(required.get(code).target_level)).length;
+    const below = both.length - atLeast;
     const rows = codes.map(code => {
         const self = declared.get(code);
         const need = required.get(code);
-        const note = self?.evidence_note ? `<span class="ov-note">${esc(self.evidence_note)}</span>` : "";
-        return `<li class="ov-row">${skillTile(code, "tile-sm")}<span class="ov-name"><strong>${esc(skillName(code))}</strong>${need?.is_core ? '<span class="ov-core">Cốt lõi</span>' : ""}${note}</span>
-            ${self ? meter(self.level, "self") : '<span class="ov-none">—</span>'}${need ? meter(need.target_level, "jd") : '<span class="ov-none">—</span>'}</li>`;
+        const tags = [need?.is_core ? '<span class="badge">Cốt lõi</span>' : "", need && REQUIREMENT_TYPES[need.requirement_type] ? `<span class="ov-tag">${esc(REQUIREMENT_TYPES[need.requirement_type])}</span>` : "",
+            need && need.weight !== null && need.weight !== undefined ? `<span class="ov-tag">Trọng số ${Math.round(Number(need.weight) * 100)}%</span>` : ""].join("");
+        const note = self?.evidence_note ? `<span class="ov-note">${icon("pen")}<span>${esc(self.evidence_note)}</span></span>` : "";
+        const line = (level, kind, label) => `<span class="ov-line"><span class="ov-line-label">${label}</span>${level === null ? '<span class="ov-none">—</span>' : `${ladder(level, kind)}<b>${level}</b>`}</span>`;
+        const aria = `${skillName(code)}: bạn khai ${self ? `mức ${self.level}` : "chưa khai"}, JD cần ${need ? `mức ${need.target_level}` : "không yêu cầu"}`;
+        return `<li class="ov-row ${need?.is_core ? "is-core" : ""}">${skillTile(code, "tile-sm")}
+            <span class="ov-name"><strong>${esc(skillName(code))}</strong><span class="ov-tags">${tags}</span>${note}</span>
+            <span class="ov-compare" role="img" aria-label="${esc(aria)}">${line(self ? self.level : null, "self", "Bạn khai")}${line(need ? need.target_level : null, "jd", "JD cần")}</span>
+            <span class="ov-diff">${compareChip(self, need)}</span></li>`;
     }).join("");
-    return `<section class="card ov-skills"><div class="ov-head"><h2>Kỹ năng</h2><span class="ov-col is-self">Bạn khai</span><span class="ov-col is-jd">JD cần</span></div>
+    const summary = both.length
+        ? `<div class="ov-sum"><span class="ov-sum-item is-good">${icon("check")}<span>Tự khai bằng hoặc cao hơn JD</span><b>${atLeast}/${both.length}</b></span><span class="ov-sum-item is-warn">${icon("target")}<span>Tự khai thấp hơn JD</span><b>${below}</b></span></div>` : "";
+    return `<section class="card ov-skills"><div class="ov-head"><div class="ov-head-title">${tile("user", "brand", "tile-sm")}<div><h2>Bạn khai so với JD</h2><p class="sub small">Mỗi kỹ năng có ba bậc, từ mức 0 lên mức 3.</p></div></div>
+            <span class="ov-legend"><span class="ov-col is-self">Bạn khai</span><span class="ov-col is-jd">JD cần</span></span></div>
+        ${summary}
         <ul class="ov-rows">${rows}</ul>
-        <p class="ov-foot-note">${icon("info")}<span>Mức tự khai chưa được xác thực.</span>${METHODS[run.skill_method] ? `<span class="ov-method">${esc(METHODS[run.skill_method])}</span>` : ""}</p></section>`;
+        <div class="ov-verify">${icon("shield")}<span><strong>Mức tự khai chưa được xác thực.</strong> Mức đã xác thực bằng bài kiểm tra nằm ở mục Khoảng cách kỹ năng.${METHODS[run.skill_method] ? ` <span class="ov-method">Cách khai: ${esc(METHODS[run.skill_method])}</span>` : ""}</span>
+            <a class="btn btn-secondary btn-sm" href="#/plan/da/gap"><span>Xem mức đã xác thực</span>${icon("arrow")}</a></div></section>`;
+}
+
+/** The JD's own weights as one stacked bar; widths are shares of their sum, labels are the server's weights. */
+function weightBar(requirements) {
+    const items = requirements.filter(item => Number(item.weight) > 0);
+    const total = items.reduce((sum, item) => sum + Number(item.weight), 0);
+    if (!items.length || !total) return "";
+    const colour = code => SERIES[code] || "var(--chart-ink)";
+    const parts = items.map(item => `<span style="width:${(Number(item.weight) / total) * 100}%;background:${colour(item.skill_code)}" title="${esc(`${skillName(item.skill_code)}: ${Math.round(Number(item.weight) * 100)}%`)}"></span>`).join("");
+    const legend = items.map(item => `<li><i style="background:${colour(item.skill_code)}"></i><span>${esc(skillName(item.skill_code))}</span><b>${Math.round(Number(item.weight) * 100)}%</b></li>`).join("");
+    const aria = items.map(item => `${skillName(item.skill_code)} ${Math.round(Number(item.weight) * 100)}%`).join(", ");
+    return `<div class="ov-weights"><span class="ov-sub-title">Trọng số kỹ năng trong JD</span><div class="ov-weight-bar" role="img" aria-label="${esc(aria)}">${parts}</div><ul class="ov-weight-legend">${legend}</ul></div>`;
 }
 
 function jdCard(jd) {
     const source = SOURCE_TYPES[jd.source_type];
-    return `<section class="card ov-jd"><div class="ov-jd-head">${tile("file", "brand", "tile-sm")}<h2>JD</h2>${source ? `<span class="badge badge-muted">${esc(source)}</span>` : ""}</div>
-        ${jd.summary ? `<div class="ov-summary" id="ov-summary">${formatText(jd.summary)}</div>
-        <div class="ov-jd-meta"><span class="badge ${jd.summary_source === "AI" ? "badge-info" : "badge-muted"}">${jd.summary_source === "AI" ? "AI tóm tắt" : "Tóm tắt theo quy tắc"}</span><button class="btn btn-ghost btn-sm" type="button" data-act="jd-more" aria-expanded="false" aria-controls="ov-summary">Xem thêm</button></div>` : ""}
+    const extra = jd.additional_requirements || [];
+    const facts = [jd.employer ? [icon("dashboard"), esc(jd.employer)] : null, jd.jd_version ? [icon("clock"), `Phiên bản ${esc(String(jd.jd_version))}`] : null].filter(Boolean);
+    return `<section class="card ov-jd"><div class="ov-jd-head">${tile("file", "brand", "tile-sm")}<h2>JD mục tiêu</h2>${source ? `<span class="badge badge-muted">${esc(source)}</span>` : ""}</div>
+        ${jd.name ? `<p class="ov-jd-name">${esc(jd.name)}</p>` : ""}
+        ${facts.length ? `<ul class="ov-facts">${facts.map(([mark, text]) => `<li>${mark}<span>${text}</span></li>`).join("")}</ul>` : ""}
+        ${jd.summary ? `<div class="ov-summary-box"><div class="ov-summary" id="ov-summary">${formatText(jd.summary)}</div>
+        <div class="ov-jd-meta"><span class="badge ${jd.summary_source === "AI" ? "badge-info" : "badge-muted"}">${jd.summary_source === "AI" ? "AI tóm tắt" : "Tóm tắt theo quy tắc"}</span><button class="btn btn-ghost btn-sm" type="button" data-act="jd-more" aria-expanded="false" aria-controls="ov-summary">Xem thêm</button></div></div>` : ""}
+        ${weightBar(jd.requirements || [])}
+        ${extra.length ? `<div class="ov-extra"><span class="ov-sub-title">Yêu cầu khác chưa có bài đo</span><ul>${extra.map(item => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
         <button class="btn btn-secondary ov-ai" type="button" data-act="jd-ai">${aiAvatar("xs")}<span>Phân tích JD của tôi</span></button></section>`;
 }
 
 function overviewHero(run) {
     const jd = run.jd || {};
+    const requirements = jd.requirements || [];
+    const source = SOURCE_TYPES[jd.source_type];
     return pageHero({
         tone: "brand", icon: "file", kicker: "Khai báo và JD", title: jd.name ? esc(jd.name) : "JD chưa có tên",
-        stats: [["user", "Tự khai", run.skills.length], ["target", "JD yêu cầu", (jd.requirements || []).length], ["lock", "Hoàn tất", fmtDate(run.completed_at), "muted"]],
+        meta: [jd.employer ? ["dashboard", esc(jd.employer)] : null, source ? ["file", esc(source)] : null, jd.jd_version ? ["clock", `Phiên bản ${esc(String(jd.jd_version))}`] : null].filter(Boolean),
+        stats: [["user", "Tự khai", run.skills.length], ["target", "JD yêu cầu", requirements.length],["lock", "Hoàn tất", fmtDate(run.completed_at), "muted"]],
     });
 }
 

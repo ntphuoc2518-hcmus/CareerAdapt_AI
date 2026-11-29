@@ -9,12 +9,48 @@ const EVIDENCE_SOURCES = { ASSESSMENT: "Bài kiểm tra Quy trình Career Adapt"
 const has = value => value !== null && value !== undefined;
 const pill = (level, kind) => (has(level) ? `<span class="level-pill level-${kind}">${level}</span>` : '<span class="sub">—</span>');
 
-/** Counts over the server's statuses, shown above the chart so the answer to "how far am I" comes first. */
+/** The first two measured gaps in the server's order (priority score, then core, then weight); nothing is re-ranked here. */
+const topGaps = gap => gap.skill_evaluations.filter(item => item.status === "ASSESSED" && item.gap > 0).slice(0, 2);
+
+/** Counts over the server's statuses, shown above the chart; each one also filters the rows (5.95). */
 function gapCounts(gap) {
     const assessed = gap.skill_evaluations.filter(item => item.status === "ASSESSED");
     const met = assessed.filter(item => item.gap === 0).length;
-    const chips = [["is-met", "check", "Đạt mục tiêu", met], ["is-todo", "target", "Còn thiếu", assessed.length - met], ["is-none", "clock", "Chưa đánh giá", gap.skill_evaluations.length - assessed.length]];
-    return `<div class="gap-counts">${chips.map(([tone, name, label, value]) => `<span class="gap-count ${tone}">${icon(name)}<span>${label}</span><b>${value}</b></span>`).join("")}</div>`;
+    const chips = [["all", "is-all", "grid", "Tất cả", gap.skill_evaluations.length], ["todo", "is-todo", "target", "Còn thiếu", assessed.length - met], ["met", "is-met", "check", "Đạt mục tiêu", met], ["none", "is-none", "clock", "Chưa đánh giá", gap.skill_evaluations.length - assessed.length]];
+    return `<div class="gap-counts" role="group" aria-label="Lọc kỹ năng theo trạng thái">${chips.map(([filter, tone, name, label, value]) => `<button type="button" class="gap-count ${tone}" data-filter="${filter}" aria-pressed="${filter === "all"}"${value || filter === "all" ? "" : " disabled"}>${icon(name)}<span>${label}</span><b>${value}</b></button>`).join("")}</div>`;
+}
+
+/** Shows only the rows in one state; the order stays the server's. */
+function wireFilter(root) {
+    const buttons = [...root.querySelectorAll(".gap-count[data-filter]")];
+    buttons.forEach(button => button.addEventListener("click", () => {
+        const filter = button.dataset.filter;
+        buttons.forEach(other => other.setAttribute("aria-pressed", String(other === button)));
+        let shown = 0;
+        root.querySelectorAll(".gap-row").forEach(row => {
+            row.hidden = filter !== "all" && row.dataset.state !== filter;
+            if (!row.hidden) shown += 1;
+        });
+        const empty = root.querySelector(".gap-empty");
+        if (empty) empty.hidden = shown > 0;
+    }));
+}
+
+/** What to do next, under the chart: the same two skills as "Kỹ năng ưu tiên", or the test still to take. */
+function nextStep(gap) {
+    const gaps = topGaps(gap);
+    const unassessed = gap.skill_evaluations.filter(item => item.status !== "ASSESSED");
+    if (gaps.length) {
+        const names = gaps.map((item, index) => `<span class="gap-next-skill"><b>${index + 1}</b>${esc(skillName(item.skill_code))}<span class="sub">thiếu ${item.gap} mức</span></span>`).join("");
+        return `<div class="gap-next">${tile("route", "brand", "tile-sm")}<div class="gap-next-text"><strong>Nên học trước</strong><span class="gap-next-list">${names}</span></div>
+            <a class="btn btn-primary btn-sm" href="#/plan/da/roadmap"><span>Xem lộ trình học tập</span>${icon("arrow")}</a></div>`;
+    }
+    if (unassessed.length) {
+        return `<div class="gap-next">${tile("quiz", "brand", "tile-sm")}<div class="gap-next-text"><strong>Còn ${unassessed.length} kỹ năng chưa có bằng chứng</strong><span class="sub small">${gap.recommended_assessment ? `Bài nên làm: ${esc(gap.recommended_assessment.title)}.` : "Làm bài kiểm tra để hệ thống xác định mức của bạn."}</span></div>
+            <a class="btn btn-primary btn-sm" href="#/tests"><span>Kiểm tra kiến thức</span>${icon("arrow")}</a></div>`;
+    }
+    return `<div class="gap-next is-done">${tile("check", "good", "tile-sm")}<div class="gap-next-text"><strong>Bạn đã đạt mức JD yêu cầu ở mọi kỹ năng.</strong><span class="sub small">Xem thứ hạng của bạn hoặc chọn một JD cao hơn.</span></div>
+        <a class="btn btn-secondary btn-sm" href="#/plan/da/rank"><span>Xếp hạng và lương</span>${icon("arrow")}</a></div>`;
 }
 
 /** Coverage, readiness and the target in one card; the lock reasons and unmeasured JD items sit under the figures they explain. */
@@ -65,7 +101,7 @@ function detailTable(gap) {
 
 /** Uses the server's order (priority score, then core, then weight); nothing is re-ranked here. */
 function priorityCard(gap) {
-    const gaps = gap.skill_evaluations.filter(item => item.status === "ASSESSED" && item.gap > 0).slice(0, 2);
+    const gaps = topGaps(gap);
     const unassessed = gap.skill_evaluations.filter(item => item.status !== "ASSESSED");
     const reasons = item => [item.is_core ? "Cốt lõi" : "", `Thiếu ${item.gap} mức`, `Trọng số ${Math.round(item.weight * 100)}%`].filter(Boolean).map(text => `<span class="badge badge-muted">${text}</span>`).join("");
     const list = gaps.map(item => `<li>${icon("target")}<div><strong>${esc(skillName(item.skill_code))}</strong><span class="row gap-reasons">${reasons(item)}</span></div></li>`).join("");
@@ -163,7 +199,7 @@ export async function renderGap() {
     // Order: the gaps as a chart, the evidence behind each row, then what to do next beside how ready you are.
     setView(`<div class="stack">${gapHero(gap)}
         <section class="card gap-card gap-main"><div class="gap-main-head">${sectionHeadSmall("pulse", "Khoảng cách theo từng kỹ năng")}${gapCounts(gap)}</div>
-            <p class="sub small">Rê chuột để xem chi tiết; bấm vào một kỹ năng để tới dòng của nó trong bảng bên dưới.</p><div id="gap-chart"></div></section>
+            <p class="sub small">Mỗi kỹ năng có ba bậc, từ mức 0 lên mức 3. Rê chuột để xem chi tiết; bấm vào một kỹ năng để mở dòng của nó trong bảng chi tiết.</p><div id="gap-chart"></div>${nextStep(gap)}</section>
         ${detailTable(gap)}
         <div class="gap-split">${priorityCard(gap)}${readinessCard(gap)}</div>
         <div id="assessment-trust"></div>
@@ -172,7 +208,8 @@ export async function renderGap() {
     Promise.all([api("/me/assessment-reliability"), api("/me/assessment-policy").catch(() => null)])
         .then(([data, policy]) => { const slot = document.getElementById("assessment-trust"); if (slot) slot.innerHTML = trustCard(data, policy); }).catch(() => {});
     api("/me/jd-matches").then(data => { const slot = document.getElementById("jd-matches"); if (slot) slot.innerHTML = matchesCard(data); }).catch(() => {});
-    gapChart(document.getElementById("gap-chart"), gap.skill_evaluations, { onSelect: focusRow });
+    gapChart(document.getElementById("gap-chart"), gap.skill_evaluations, { onSelect: focusRow, priority: topGaps(gap).map(item => item.skill_code) });
+    wireFilter(document.querySelector(".gap-main"));
     const byCode = Object.fromEntries(gap.skill_evaluations.map(item => [item.skill_code, item]));
     register({ actions: { evidence: element => { const item = byCode[element.dataset.skill]; if (item?.evidence) evidenceDrawer(item); } } });
 }

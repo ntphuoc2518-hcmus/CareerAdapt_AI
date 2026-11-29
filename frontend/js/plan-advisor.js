@@ -67,13 +67,14 @@ const ADVICE = {
 export function planAdvisor(section) {
     const advice = ADVICE[section];
     if (!advice) return "";
-    const chips = advice.asks.map((ask, index) => `<button type="button" class="pa-ask" data-pa-index="${index}">${icon(ask.icon)}<span>${esc(ask.label)}</span></button>`).join("");
+    const chips = advice.asks.map((ask, index) => `<button type="button" class="pa-ask${index === 0 ? " is-primary" : ""}" data-pa-index="${index}">${icon(ask.icon)}<span>${esc(ask.label)}</span></button>`).join("");
     return `<section class="pa-card" data-pa-section="${esc(section)}" aria-label="Trợ lý AI của mục này">
         <div class="pa-bot" aria-hidden="true"><span class="pa-halo"></span>${expressiveHead("happy", "pa-head")}</div>
         <div class="pa-body">
-            <p class="pa-meta">${icon("sparkles")}<strong>Trợ lý CareerAdapt AI</strong><span class="pa-role">${esc(advice.role)}</span></p>
+            <div class="pa-top"><p class="pa-meta">${icon("sparkles")}<strong>Trợ lý CareerAdapt AI</strong><span class="pa-role">${esc(advice.role)}</span></p>
+                <span class="pa-trust">${icon("shield")}<span>Chỉ đọc dữ liệu của bạn</span></span></div>
             <p class="pa-text">${esc(advice.text)}</p>
-            <div class="pa-asks">${chips}<button type="button" class="pa-ask is-open" data-pa-open>${icon("chat")}<span>Hỏi điều khác</span></button></div>
+            <div class="pa-asks">${chips}<button type="button" class="pa-ask is-open" data-pa-open>${icon("chat")}<span>Hỏi điều khác</span><span class="pa-go" aria-hidden="true">${icon("arrow")}</span></button></div>
         </div>
     </section>`;
 }
