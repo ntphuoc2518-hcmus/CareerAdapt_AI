@@ -614,6 +614,7 @@ def _resources(activity: dict) -> list[dict]:
 
 def lesson_detail(user_id: uuid.UUID, activity_id: str) -> dict:
     from backend import practice
+    from backend.lesson_content import for_learner as approved_lesson_content
     from backend.mistakes import lesson_mistakes
 
     roadmap = store.roadmaps.get(user_id) or {}
@@ -641,6 +642,8 @@ def lesson_detail(user_id: uuid.UUID, activity_id: str) -> dict:
         "review_presets": list(REVIEW_PRESETS), "review_limits": {"min": MIN_CYCLE_DAYS, "max": MAX_CYCLE_DAYS},
         "mistakes": lesson_mistakes(user_id, activity),
         "note": lesson_note(user_id, activity_id), "note_max_chars": NOTE_MAX_CHARS, "resource_marks": resource_marks(user_id, activity_id),
+        # 6.0: the lesson text written by the AI and approved by an administrator (None until one is approved).
+        "lesson_content": approved_lesson_content(activity_id),
     }
 
 

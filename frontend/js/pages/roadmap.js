@@ -6,6 +6,7 @@ import { icon, skillIcon, tile } from "../icons.js";
 import { mountWorkspace } from "../workspaces.js";
 import { renderExamRoom, renderGradingWait, renderReview } from "./exam.js";
 import { startTour, wasSeen } from "../tour.js";
+import { lessonContentView } from "../lesson-content.js";
 
 const BASE = "#/plan/da/roadmap";
 const REASONS = {
@@ -443,7 +444,8 @@ function studyList(detail) {
                 <button type="button" class="jr-mark ${done ? "is-on" : ""}" data-act="mark-resource" data-id="${esc(resource.resource_id)}" aria-pressed="${done}">${icon("check")}<span>${done ? "Đã xem" : "Đánh dấu đã xem"}</span></button></div></li>`;
     };
     const percent = usable.length ? Math.round((100 * seen) / usable.length) : 0;
-    return `<section class="card jr-study-list">${sectionHead("book", "Các bài cần học", usable.length ? `Đã xem ${seen}/${usable.length} học liệu đã duyệt` : "")}
+    // 6.0: the lesson text written by the AI and approved by an administrator comes first, when there is one.
+    return `${lessonContentView(detail.lesson_content)}<section class="card jr-study-list">${sectionHead("book", "Các bài cần học", usable.length ? `Đã xem ${seen}/${usable.length} học liệu đã duyệt` : "")}
         ${usable.length ? `<span class="meter jr-study-meter" role="img" aria-label="${percent}%"><span style="width:${percent}%"></span></span>` : ""}
         ${goals.length ? `<div class="jr-goals"><strong>Cần nắm</strong><span class="jr-goal-tags">${goals.map(text => `<span class="jr-goal">${icon("check")}<span>${esc(text)}</span></span>`).join("")}</span></div>` : ""}
         ${before.length ? `<p class="meta">${icon("alert")}<span>Nên học trước: ${before.map(entry => `<a href="${BASE}/lesson/${esc(entry.activity_id)}">${esc(entry.title)}</a>`).join(", ")}</span></p>` : ""}

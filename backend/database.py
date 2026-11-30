@@ -336,6 +336,19 @@ CREATE TABLE IF NOT EXISTS work_leases (lease_key TEXT PRIMARY KEY, owner TEXT N
 """
 
 
+# 6.0: lesson content written by the AI and approved by an administrator (see backend/lesson_content.py).
+LESSON_CONTENT_SCHEMA_VERSION = 1
+LESSON_CONTENT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS lesson_contents (
+    content_id TEXT PRIMARY KEY, activity_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('DRAFT', 'APPROVED', 'REJECTED', 'RETIRED')),
+    source TEXT NOT NULL, model TEXT, prompt_version TEXT, payload TEXT NOT NULL,
+    created_by TEXT, created_at TEXT NOT NULL, reviewed_by TEXT, reviewed_at TEXT, review_note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_lesson_content ON lesson_contents(activity_id, status);
+"""
+
+
 # Group C (5.89-5.91): learners' feedback, opt-in public skill profiles and the log of reminder emails sent.
 # Version 2 (5.98): the log of "you have not studied for a while" emails, one row per break in study.
 COMMUNITY_SCHEMA_VERSION = 2
@@ -391,6 +404,7 @@ class Database:
             self._migrate_foreign_keys()
             self._migrate_contributions()
             self._migrate_community()
+            self._migrate_lesson_content()
         # Checked on every write from here on. A parent row deleted takes its child rows with it (ON DELETE CASCADE).
         self._connection.execute("PRAGMA foreign_keys = ON")
 
@@ -417,6 +431,14 @@ class Database:
         self._backup(f"pre-community{COMMUNITY_SCHEMA_VERSION}")
         self._connection.executescript(COMMUNITY_SCHEMA)
         self.set_meta("community_schema_version", str(COMMUNITY_SCHEMA_VERSION))
+
+    def _migrate_lesson_content(self) -> None:
+        """6.0: the AI-written lesson content table, backing up first. Add-only, nothing existing changes."""
+        if int(self.get_meta("lesson_content_schema_version") or 0) >= LESSON_CONTENT_SCHEMA_VERSION:
+            return
+        self._backup(f"pre-lesson-content{LESSON_CONTENT_SCHEMA_VERSION}")
+        self._connection.executescript(LESSON_CONTENT_SCHEMA)
+        self.set_meta("lesson_content_schema_version", str(LESSON_CONTENT_SCHEMA_VERSION))
 
     def _migrate_runtime(self) -> None:
         """Add the tables used to share state between server processes. Add-only, nothing existing changes."""

@@ -262,7 +262,7 @@ def google_start(request: Request, mode: Literal["login", "register"] = "login",
 @router.get("/google/callback")
 def google_callback(request: Request, code: str = "", state: str = "", error: str = ""):
     from backend import google_auth
-    from backend.accounts import account_for_external_sign_in, mark_email_verified
+    from backend.accounts import account_for_external_sign_in, claim_unconfirmed_account, mark_email_verified
 
     if error:
         return _to_login("cancelled")
@@ -287,6 +287,13 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         name = claims["name"] if len(claims["name"]) >= 2 else claims["email"].split("@")[0][:100]
         created = create_account(claims["email"], name, secrets.token_urlsafe(48), role="student", verified=True, terms_version=config.TERMS_VERSION)
         account = account_for_external_sign_in(created["email"])
+    # 5.99 (security): an account nobody confirmed may have been made by someone else with this address; the
+    # address owner gets it back with a fresh password, and every session of the person who made it ends.
+    if account["email_verified_at"] is None and claim_unconfirmed_account(account["id"]):
+        from uuid import UUID
+        from backend.store import store
+
+        store.log_security_event(UUID(account["id"]), "UNCONFIRMED_ACCOUNT_CLAIMED", "Đăng nhập Google vào tài khoản chưa xác nhận email: đã đặt mật khẩu mới và đăng xuất mọi phiên cũ.")
     mark_email_verified(account["id"])
     token, csrf_token = create_session(account["id"])
     # A small page that moves on to /app by itself: the session cookie is SameSite=Strict, so the browser only sends

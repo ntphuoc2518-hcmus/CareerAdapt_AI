@@ -517,6 +517,32 @@ def mark_email_verified(user_id: str) -> None:
         conn.execute("UPDATE accounts SET email_verified_at = COALESCE(email_verified_at, ?), last_login_at = ? WHERE id = ?", (now, now, user_id))
 
 
+def claim_unconfirmed_account(user_id: str) -> bool:
+    """5.99 (security): Google proved the address belongs to the person signing in, but someone else may have made
+    this account with that address and set its password (it was never confirmed, so they never had to own the inbox).
+    Take it back for the address owner in one transaction: a random password nobody knows, every session ended,
+    unused reset and confirmation links spent, and the address marked as confirmed. Returns False (and changes
+    nothing) when the account was already confirmed, so a normal Google sign-in keeps the learner's own password."""
+    now = int(time.time())
+    with closing(_connect()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute("SELECT email_verified_at FROM accounts WHERE id = ?", (user_id,)).fetchone()
+            if not row or row["email_verified_at"] is not None:
+                conn.commit()
+                return False
+            _set_password(conn, user_id, secrets.token_urlsafe(48))
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            conn.execute("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL", (now, user_id))
+            conn.execute("UPDATE email_verifications SET used_at = ? WHERE user_id = ? AND used_at IS NULL", (now, user_id))
+            conn.execute("UPDATE accounts SET email_verified_at = ? WHERE id = ?", (now, user_id))
+            conn.commit()
+            return True
+        except Exception:
+            conn.rollback()
+            raise
+
+
 def accept_terms(user_id: str, version: str) -> None:
     now = int(time.time())
     with closing(_connect()) as conn:

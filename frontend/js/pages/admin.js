@@ -7,6 +7,7 @@ import { BANK_NAMES, LEVEL_NAMES as TIER_NAMES, eventsView, questionPreview, que
 import { pageHero } from "../hero.js";
 import { icon } from "../icons.js";
 import { FEEDBACK_KINDS, FEEDBACK_STATUS } from "../feedback.js";
+import { openLessonContent } from "../lesson-content-admin.js";
 
 let tab = "reviews";
 /** id: [label, icon, short description shown above the section] */
@@ -160,12 +161,14 @@ async function tasksPane() {
 }
 
 async function activitiesPane() {
-    const [items, resources] = await Promise.all([api("/admin/activities"), api("/admin/resources")]);
+    const [items, resources, written] = await Promise.all([api("/admin/activities"), api("/admin/resources"), api("/admin/lesson-content").catch(() => ({}))]);
+    // 6.0: AI-written lesson content, shown to learners only once approved.
+    const content = id => (written[id]?.approved ? '<span class="badge badge-good">Đã duyệt</span>' : "") + (written[id]?.drafts ? `<span class="badge badge-warn">${written[id].drafts} nháp</span>` : "") || '<span class="badge badge-muted">Chưa có</span>';
     app.adminActivities = items;
     app.adminResources = resources;
     const missing = items.filter(item => !item.resource_ids?.length).length;
     return `<div class="adm-pane-tools"><span class="sub small">Đồ thị tiên quyết được kiểm tra chu trình khi lưu.${missing ? ` <span class="badge badge-warn">${missing} học phần thiếu học liệu</span>` : ""}</span><button class="btn btn-primary btn-sm" data-act="activity-edit">${icon("pen")}<span>Thêm học phần</span></button></div>
-        <div class="table-wrap adm-table"><table><thead><tr><th>Học phần</th><th>Kỹ năng</th><th class="num">Giờ</th><th>Tiên quyết</th><th class="num">Học liệu</th><th></th></tr></thead><tbody>${items.map(item => `<tr><td><strong>${esc(item.activity_id)}</strong><span class="small adm-line">${esc(item.title)}</span></td><td>${esc(skillName(item.target_skill))}<span class="sub small adm-line">Mức ${item.target_level}</span></td><td class="num">${item.estimated_hours}</td><td class="small">${esc((item.prerequisites || []).join(", ") || "—")}</td><td class="num">${item.resource_ids?.length ? item.resource_ids.length : '<span class="badge badge-warn">Thiếu</span>'}</td><td><button class="btn btn-secondary btn-sm" data-act="activity-edit" data-id="${esc(item.activity_id)}">Sửa</button></td></tr>`).join("")}</tbody></table></div>`;
+        <div class="table-wrap adm-table"><table><thead><tr><th>Học phần</th><th>Kỹ năng</th><th class="num">Giờ</th><th>Tiên quyết</th><th class="num">Học liệu</th><th>Nội dung bài học</th><th></th></tr></thead><tbody>${items.map(item => `<tr><td><strong>${esc(item.activity_id)}</strong><span class="small adm-line">${esc(item.title)}</span></td><td>${esc(skillName(item.target_skill))}<span class="sub small adm-line">Mức ${item.target_level}</span></td><td class="num">${item.estimated_hours}</td><td class="small">${esc((item.prerequisites || []).join(", ") || "—")}</td><td class="num">${item.resource_ids?.length ? item.resource_ids.length : '<span class="badge badge-warn">Thiếu</span>'}</td><td><span class="adm-lc">${content(item.activity_id)}</span></td><td><div class="row adm-row-actions"><button class="btn btn-secondary btn-sm" data-act="activity-content" data-id="${esc(item.activity_id)}">${icon("sparkles")}<span>Nội dung</span></button><button class="btn btn-secondary btn-sm" data-act="activity-edit" data-id="${esc(item.activity_id)}">Sửa</button></div></td></tr>`).join("")}</tbody></table></div>`;
 }
 
 async function skillsPane() {
@@ -427,6 +430,7 @@ export async function renderAdmin(section = "") {
                 await refresh("Đã cập nhật tính tương đương.");
             }),
             "activity-edit": element => activityModal(app.adminActivities.find(item => item.activity_id === element.dataset.id)),
+            "activity-content": element => withBusy(element, () => openLessonContent(app.adminActivities.find(item => item.activity_id === element.dataset.id), () => drawPane())),
             "activity-delete": async element => {
                 if (await confirmDialog("Xóa học phần?", "Học phần sẽ bị gỡ khỏi các tiên quyết khác.", { confirmLabel: "Xóa", danger: true })) {
                     await withBusy(null, async () => { await api(`/admin/activities/${element.dataset.id}`, { method: "DELETE" }); await refresh("Đã xóa học phần."); });
