@@ -8,6 +8,7 @@ import { pageHero } from "../hero.js";
 import { icon } from "../icons.js";
 import { FEEDBACK_KINDS, FEEDBACK_STATUS } from "../feedback.js";
 import { openLessonContent } from "../lesson-content-admin.js";
+import { quotaCard } from "../ai-quota.js";
 
 let tab = "reviews";
 /** id: [label, icon, short description shown above the section] */
@@ -288,7 +289,7 @@ async function contributorsPane() {
 
 /* --- 5.89: usage statistics and learners' feedback --- */
 async function statsPane() {
-    const data = await api("/admin/stats");
+    const [data, quota] = await Promise.all([api("/admin/stats"), api("/assistant/admin/quota").catch(() => null)]);
     const a = data.accounts;
     const tiles = [["user", "Học viên", a.students, `+${a.new_7d} trong 7 ngày · +${a.new_30d} trong 30 ngày`], ["shield", "Đã xác nhận email", a.verified, `${a.students ? Math.round((100 * a.verified) / a.students) : 0}% học viên`],
         ["clock", "Đăng nhập 7 ngày", a.signed_in_7d, "học viên"], ["route", "Học trong 7 ngày", data.learning_7d.learners, `${data.learning_7d.study_hours} giờ · ${data.learning_7d.checks_submitted} bài kiểm tra`],
@@ -303,6 +304,7 @@ async function statsPane() {
     const days = data.daily.map(day => `<li title="${esc(day.date)}: ${day.new_accounts} tài khoản mới, ${day.active_learners} người học"><span class="st-col"><i class="is-new" style="height:${(100 * day.new_accounts) / peak}%"></i><i class="is-active" style="height:${(100 * day.active_learners) / peak}%"></i></span><small>${esc(day.date.slice(8, 10))}/${esc(day.date.slice(5, 7))}</small></li>`).join("");
     const waiting = data.waiting_at.length ? `<ul class="st-waiting">${data.waiting_at.map(step => `<li><span>${esc(step.label)}</span><strong>${step.count}</strong></li>`).join("")}</ul>` : `<p class="sub small">Không có quy trình nào đang dừng giữa chừng.</p>`;
     return `<div class="adm-stats st-tiles">${tiles.map(([name, label, value, note]) => `<div class="adm-stat">${icon(name)}<span>${label}</span><b>${value}</b><small>${note}</small></div>`).join("")}</div>
+        ${quota ? quotaCard(quota) : ""}
         <section class="adm-block"><h3>Phễu quy trình Career Adapt</h3><ol class="st-funnel">${funnel}</ol></section>
         <div class="st-row"><section class="adm-block"><h3>Đang dừng ở bước</h3>${waiting}</section>
             <section class="adm-block"><h3>${data.daily.length} ngày gần nhất</h3><ul class="st-days" aria-label="Tài khoản mới và người học mỗi ngày">${days}</ul>

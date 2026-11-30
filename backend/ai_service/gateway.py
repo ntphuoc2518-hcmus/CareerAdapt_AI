@@ -8,6 +8,7 @@ reach an error message, a log or a trace, and traces hold no prompt or reply tex
 from __future__ import annotations
 
 import json
+import re
 import socket
 import time
 import uuid
@@ -28,10 +29,38 @@ EMBED_DIMENSIONS = 768
 
 
 class GatewayError(RuntimeError):
-    def __init__(self, message: str, code: str = "AI_UNAVAILABLE", retryable: bool = False):
+    def __init__(self, message: str, code: str = "AI_UNAVAILABLE", retryable: bool = False, quota: Optional[dict] = None):
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+        # 6.8: what the provider said about the exhausted quota (limit, period, when to retry), when it said it.
+        self.quota = quota
+
+
+def quota_from(body: Any) -> Optional[dict]:
+    """The quota a 429 names (Google's QuotaFailure and RetryInfo details). No key or request data is kept."""
+    problem = (body or {}).get("error") if isinstance(body, dict) else None
+    if not isinstance(problem, dict):
+        return None
+    found: dict = {}
+    for detail in problem.get("details") or []:
+        kind = str(detail.get("@type", ""))
+        if kind.endswith("QuotaFailure") and detail.get("violations"):
+            violation = detail["violations"][0]
+            quota_id = str(violation.get("quotaId") or "")
+            found.update(metric=str(violation.get("quotaMetric") or "")[:160], quota_id=quota_id[:120],
+                         model=str((violation.get("quotaDimensions") or {}).get("model") or "")[:80] or None,
+                         period="DAY" if "PerDay" in quota_id else "MINUTE" if "PerMinute" in quota_id else None,
+                         free_tier="FreeTier" in quota_id or "free_tier" in str(violation.get("quotaMetric") or ""))
+            try:
+                found["limit"] = int(violation.get("quotaValue"))
+            except (TypeError, ValueError):
+                found["limit"] = None
+        elif kind.endswith("RetryInfo"):
+            match = re.fullmatch(r"(\d+(?:\.\d+)?)s", str(detail.get("retryDelay") or ""))
+            if match:
+                found["retry_seconds"] = int(float(match.group(1)))
+    return found or None
 
 
 @dataclass
@@ -82,9 +111,17 @@ def _post(url: str, body: dict, headers: dict, timeout: float) -> dict:
             return json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
         code = error.code
+        quota = None
+        if code == 429:
+            try:
+                quota = quota_from(json.loads(error.read().decode("utf-8")))
+            except (ValueError, UnicodeDecodeError, OSError):
+                quota = None
         error.close()
         if code == 429:
-            raise GatewayError("Dịch vụ AI đang giới hạn tần suất.", "AI_RATE_LIMITED", True) from None
+            # A daily quota does not come back in a few seconds, so retrying would only waste time.
+            daily = bool(quota and quota.get("period") == "DAY")
+            raise GatewayError("Dịch vụ AI đã hết hạn mức trong ngày." if daily else "Dịch vụ AI đang giới hạn tần suất.", "AI_RATE_LIMITED", not daily, quota) from None
         if code >= 500:
             raise GatewayError("Dịch vụ AI đang gặp sự cố.", "AI_UNAVAILABLE", True) from None
         if code in {401, 403}:
@@ -257,7 +294,8 @@ def _with_retries(action, task: str, retries: Optional[int], deadline: Optional[
             if error.retryable and attempt <= limit:
                 _sleep(min(MAX_BACKOFF_SECONDS, 0.5 * 2 ** (attempt - 1)))
                 continue
-            trace(task, "FAILED", model=model, user_id=user_id, conversation_id=conversation_id, error=error.code, attempts=attempt, latency_ms=int((time.monotonic() - started) * 1000))
+            trace(task, "FAILED", model=model, user_id=user_id, conversation_id=conversation_id, error=error.code, attempts=attempt, latency_ms=int((time.monotonic() - started) * 1000),
+                  detail={"quota": error.quota} if error.quota else None)
             raise
 
 

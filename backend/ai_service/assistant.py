@@ -300,4 +300,11 @@ def status_view(user: AuthenticatedUser) -> dict:
     found = guardrails.open_test(user.user_id)
     block, link = found if found else (None, None)
     return {"ai_enabled": gateway.is_available(), "provider": gateway.provider_name() if gateway.is_available() else None, "blocked": bool(block), "block_reason": block,
-            "block_link": link, "budget_notice": guardrails.budget_problem(user.user_id)}
+            "block_link": link, "budget_notice": guardrails.budget_problem(user.user_id), "quota": _quota(user)}
+
+
+def _quota(user: AuthenticatedUser) -> Optional[dict]:
+    """6.8: the learner's view of today's AI quota, for the line in the Assistant panel."""
+    from backend import ai_quota
+
+    return ai_quota.overview(user.user_id) if gateway.is_available() else None

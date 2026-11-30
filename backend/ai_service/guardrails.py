@@ -77,6 +77,11 @@ def budget_problem(user_id: uuid.UUID) -> Optional[str]:
         return "Bạn đã dùng hết hạn mức AI của hôm nay."
     if store.db.one(total, (start,))["n"] >= config.AI_DAILY_TOKENS_TOTAL:
         return "Hệ thống đã dùng hết hạn mức AI của hôm nay."
+    # 6.8: the provider refused for the day; asking again before it resets would only be refused too.
+    from backend import ai_quota
+
+    if ai_quota.exhausted_until():
+        return "Dịch vụ AI đã hết hạn mức của nhà cung cấp hôm nay; Trợ lý trả lời theo dữ liệu, không dùng AI."
     return None
 
 

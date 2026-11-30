@@ -58,6 +58,15 @@ def ask(system: str, payload: Any, schema: dict, *, task: str, user_id: Any = No
 
     if not gateway.is_available():
         raise Unavailable("AI_NOT_CONFIGURED", "Chưa cấu hình dịch vụ AI.")
+    # 6.8: the same daily limits as the Assistant: the learner's and the system's token budget, and the provider's quota.
+    from backend import ai_quota
+    from backend.ai_service import guardrails
+
+    if ai_quota.exhausted_until():
+        raise Unavailable("AI_QUOTA_EXHAUSTED", "Dịch vụ AI đã hết hạn mức trong ngày.")
+    problem = guardrails.budget_problem(user_id) if user_id else (None if ai_quota.budget()["total"]["remaining"] > 0 else "Hệ thống đã dùng hết hạn mức AI của hôm nay.")
+    if problem:
+        raise Unavailable("AI_BUDGET", problem)
     try:
         return gateway.structured(f"{system}\n\n{GROUND_RULES}", payload, schema, task=task, user_id=user_id, max_output_tokens=max_output_tokens, retries=1, deadline=deadline)
     except gateway.GatewayError as error:

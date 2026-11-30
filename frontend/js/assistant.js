@@ -1,6 +1,7 @@
 /** CareerAdapt AI Assistant: a panel that stays across pages, so it has its own listeners. */
 import { aiAvatar, icon } from "./icons.js";
 import { botBody, botHead } from "./bot.js";
+import { quotaChip, quotaDetail } from "./ai-quota.js";
 import { api, confirmDialog, emptyView, esc, fmtDateTime, getLang, safeUrl, toast } from "./core.js";
 
 const state = { status: null, conversationId: null, messages: [], conversations: [], view: "chat", page: "other", busy: false, open: false, hidden: true, image: null, listening: false };
@@ -149,7 +150,9 @@ function welcome() {
 }
 
 function drawChat() {
-    const notice = state.status?.ai_enabled === false ? `<div class="alert alert-warn chat-notice"><div>Chưa cấu hình dịch vụ AI. Trợ lý chỉ tra cứu kho kiến thức và dữ liệu của bạn.</div></div>` : (state.status?.budget_notice ? `<div class="alert alert-warn chat-notice"><div>${esc(state.status.budget_notice)}</div></div>` : "");
+    drawQuotaButton(); // the token count changes after every answer
+    const notice = state.status?.ai_enabled === false ? `<div class="alert alert-warn chat-notice"><div>Chưa cấu hình dịch vụ AI. Trợ lý chỉ tra cứu kho kiến thức và dữ liệu của bạn.</div></div>` : (state.status?.budget_notice && !state.status?.quota ? `<div class="alert alert-warn chat-notice"><div>${esc(state.status.budget_notice)}</div></div>` : "");
+    // 6.8: with the quota known, one line says both the provider's state and the learner's own budget.
     const body = state.messages.length ? state.messages.map(messageView).join("") : welcome();
     const typing = state.busy ? `<div class="chat-row chat-ai"><span class="chat-thinking">${blinkingFace("sm")}</span><div class="chat-bubble chat-typing" role="status"><span class="chat-typing-dot" aria-hidden="true"></span><span class="chat-typing-dot" aria-hidden="true"></span><span class="chat-typing-dot" aria-hidden="true"></span><span class="sr-only">Đang xử lý...</span></div></div>` : "";
     panel().querySelector(".assistant-body").innerHTML = `${notice}<div class="chat-log" id="chat-log" aria-live="polite">${body}${typing}</div>`;
@@ -165,7 +168,29 @@ function drawHistory() {
         : emptyView("Chưa có hội thoại", "Hội thoại của bạn sẽ được lưu ở đây.");
 }
 
+/* 6.8.1: one button in the header shows the learner's AI tokens left; it opens the detail in the panel. */
+function drawQuotaButton() {
+    const button = panel().querySelector('[data-assistant="quota"]');
+    if (!button) return;
+    const chip = quotaChip(state.status?.quota);
+    button.hidden = !chip;
+    if (!chip) return;
+    button.classList.remove("is-ok", "is-warn", "is-bad");
+    button.classList.add(chip.tone);
+    button.querySelector(".assistant-quota-text").textContent = chip.text;
+    button.setAttribute("aria-label", chip.label);
+    button.title = chip.label;
+    button.setAttribute("aria-pressed", String(state.view === "quota"));
+}
+
+function drawQuota() {
+    panel().querySelector(".assistant-form").hidden = true;
+    panel().querySelector(".assistant-body").innerHTML = state.status?.quota?.budget?.user ? quotaDetail(state.status.quota) : emptyView("Chưa có dữ liệu token", "Hãy thử lại sau ít phút.");
+}
+
 function draw() {
+    drawQuotaButton();
+    if (state.view === "quota") { drawQuota(); return; }
     if (state.view === "history") drawHistory(); else drawChat();
 }
 
@@ -186,14 +211,18 @@ async function submit(request) {
     if (state.busy) return;
     state.busy = true;
     drawChat();
+    let failed = false;
     try {
         await request();
     } catch (error) {
+        failed = true;
         errorRow(error.message);
         await refreshStatus().catch(() => {});
         applyVisibility();
     } finally {
         state.busy = false;
+        // 6.8.1: an answer may have used tokens, so the token button is brought up to date.
+        if (!failed) await refreshStatus().catch(() => {});
         draw();
     }
 }
@@ -424,6 +453,8 @@ export function initAssistant() {
         if (action === "close") setOpen(false);
         if (action === "new") newConversation();
         if (action === "history") guarded(showHistory);
+        if (action === "quota") guarded(async () => { await refreshStatus(); state.view = state.view === "quota" ? "chat" : "quota"; draw(); });
+        if (action === "back") { state.view = "chat"; draw(); }
         if (action === "open") guarded(() => openConversation(element.dataset.id));
         if (action === "delete") guarded(() => removeConversation(element.dataset.id));
         if (action === "task") runTask(element.dataset.task, element.querySelector(".chat-chip-label")?.textContent || element.textContent);

@@ -130,6 +130,22 @@ def admin_embed(admin_user: AuthenticatedUser = Depends(require_admin_user)):
         raise HTTPException(status_code=502, detail=str(error)) from None
 
 
+@router.get("/admin/quota")
+def admin_quota(admin_user: AuthenticatedUser = Depends(require_admin_user)):
+    """6.8: hạn mức AI còn lại hôm nay (nhà cung cấp và ngân sách token của hệ thống), theo từng tính năng."""
+    from backend import ai_quota
+
+    return ai_quota.overview(admin_user.user_id, admin=True)
+
+
+@router.get("/quota")
+def my_quota(current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.8: hạn mức AI của bạn hôm nay và AI có đang dùng được không."""
+    from backend import ai_quota
+
+    return ai_quota.overview(current_user.user_id)
+
+
 @router.get("/admin/usage")
 def admin_usage(days: int = Query(default=7, ge=1, le=90), admin_user: AuthenticatedUser = Depends(require_admin_user)):
     return guardrails.usage_report(days)

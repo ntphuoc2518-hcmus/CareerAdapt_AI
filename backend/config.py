@@ -17,7 +17,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 
 # Application Settings
 APP_NAME = "CareerAdapt AI"
-APP_VERSION = "6.7.0"
+APP_VERSION = "6.8.0"
 DEBUG = os.getenv("CAREERADAPT_DEBUG", "False").lower() == "true"
 PORT = int(os.getenv("PORT", "8000"))
 HOST = os.getenv("HOST", "127.0.0.1")
@@ -46,6 +46,9 @@ AI_EMBEDDING_MODEL = os.getenv("AI_EMBEDDING_MODEL", "")
 AI_CHAT_PER_MINUTE = int(os.getenv("AI_CHAT_PER_MINUTE", "8"))
 AI_DAILY_TOKENS_PER_USER = int(os.getenv("AI_DAILY_TOKENS_PER_USER", "60000"))
 AI_DAILY_TOKENS_TOTAL = int(os.getenv("AI_DAILY_TOKENS_TOTAL", "1000000"))
+# 6.8: the provider's daily request quota, when known (Gemini Free Tier: 20 per model per day). 0 = learn it from the
+# provider's own 429 reply. Used only to show what is left (backend/ai_quota.py), never to raise the provider's limit.
+AI_PROVIDER_DAILY_REQUESTS = int(os.getenv("AI_PROVIDER_DAILY_REQUESTS", "0"))
 AI_MAX_TOOL_ROUNDS = int(os.getenv("AI_MAX_TOOL_ROUNDS", "4"))
 AI_REQUEST_DEADLINE_SECONDS = float(os.getenv("AI_REQUEST_DEADLINE_SECONDS", "45"))
 # 6.0.1: Gemini counts a model's thinking inside maxOutputTokens. This much is added on top of what each feature

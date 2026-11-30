@@ -1732,7 +1732,7 @@ button.rd-flag:hover { text-decoration: underline; }
 :root[data-theme="dark"] .chat-chip.is-green { border-color: #14532D; background: rgba(34, 197, 94, .13); color: #BBF7D0; }
 :root[data-theme="dark"] .chat-chip.is-amber { border-color: #78350F; background: rgba(245, 158, 11, .13); color: #FDE68A; }
 :root[data-theme="dark"] .chat-chip.is-sky { border-color: #0C4A6E; background: rgba(14, 165, 233, .13); color: #BAE6FD; }
-@media (max-width: 420px) { .assistant-head-btn { padding: 0 7px; } .assistant-head-btn.is-new span, .assistant-head-btn:not(.is-close) span { display: none; } }
+@media (max-width: 420px) { .assistant-head-btn { padding: 0 7px; } .assistant-head-btn.is-new span, .assistant-head-btn:not(.is-close):not(.is-quota) span { display: none; } }
 .assistant-panel { width: min(480px, 100vw); }
 /* Assistant welcome picture (5.27.1): the team's waving robot in its glowing ring, shown whole. */
 .chat-welcome-art { display: block; width: 100%; max-width: 420px; height: auto; aspect-ratio: 1024 / 572; margin: 0 auto 8px; border-radius: var(--radius-lg); object-fit: cover; }
@@ -4382,3 +4382,38 @@ body.tour-open .ai-moment { visibility: hidden; }
 .ct-ai-result { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); }
 .ct-ai-result ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 @media (max-width: 860px) { .ct-ai-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ct-ai-focus, .ct-ai-form .btn { grid-column: 1 / -1; } }
+
+/* --- 6.8: how much AI is left today */
+.aiq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.aiq-part { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); min-width: 0; }
+.aiq-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 600; font-size: .9rem; }
+.aiq-head > svg { width: 16px; height: 16px; color: var(--brand); }
+.aiq-head .badge { margin-left: auto; }
+.aiq-part > strong { font-size: 1.5rem; line-height: 1.2; }
+.aiq-part > strong small { font-size: .9rem; color: var(--muted); font-weight: 500; }
+.aiq-meter { margin-top: 4px; }
+.aiq-meter.is-warn > span { background: var(--warn); }
+.aiq-meter.is-bad > span { background: var(--bad); }
+.aiq-reset { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 0; font-size: .85rem; }
+.aiq-reset > svg { flex: none; width: 14px; height: 14px; margin-top: 3px; }
+.aiq-part p { margin: 4px 0 0; }
+.aiq-more { margin-top: 10px; }
+.aiq-more summary { cursor: pointer; font-size: .9rem; }
+.aiq-tasks { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: .88rem; }
+.aiq-tasks th, .aiq-tasks td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.aiq-tasks .num { text-align: right; }
+@media (max-width: 720px) { .aiq-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* --- 6.8.1: the learner's AI tokens, one button in the Assistant header and its detail view */
+.assistant-head-btn.is-quota { gap: 3px; padding: 0 7px; border-color: var(--border); font-variant-numeric: tabular-nums; }
+.assistant-head-btn.is-quota.is-ok { color: var(--good); }
+.assistant-head-btn.is-quota.is-warn { color: var(--warn); background: var(--warn-bg); }
+.assistant-head-btn.is-quota.is-bad { color: var(--bad); background: var(--bad-bg); }
+.assistant-head-btn.is-quota[aria-pressed="true"] { border-color: currentColor; }
+.aiq-detail { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }
+.aiq-detail-head { display: flex; }
+.aiq-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 10px 12px; border-radius: 10px; font-size: .85rem; line-height: 1.5; background: var(--surface-2); }
+.aiq-note > svg { flex: none; width: 14px; height: 14px; margin-top: 3px; }
+.aiq-note.is-bad { background: var(--bad-bg); color: var(--bad); }
+.aiq-tips { padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--border); font-size: .85rem; }
+.aiq-tips ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
