@@ -50,7 +50,7 @@ function nextStep(gap) {
             <a class="btn btn-primary btn-sm" href="#/tests"><span>Kiểm tra kiến thức</span>${icon("arrow")}</a></div>`;
     }
     return `<div class="gap-next is-done">${tile("check", "good", "tile-sm")}<div class="gap-next-text"><strong>Bạn đã đạt mức JD yêu cầu ở mọi kỹ năng.</strong><span class="sub small">Xem thứ hạng của bạn hoặc chọn một JD cao hơn.</span></div>
-        <a class="btn btn-secondary btn-sm" href="#/plan/da/rank"><span>Xếp hạng và lương</span>${icon("arrow")}</a></div>`;
+        <a class="btn btn-secondary btn-sm" href="#/plan/da/salary"><span>Tham khảo lương</span>${icon("arrow")}</a></div>`;
 }
 
 /** Coverage, readiness and the target in one card; the lock reasons and unmeasured JD items sit under the figures they explain. */

@@ -64,6 +64,15 @@ def get_journey(current_user: AuthenticatedUser = Depends(get_current_user)):
     return learning_journey.journey(current_user.user_id)
 
 
+@router.get("/me/journey/leaderboard")
+def get_progress_board(period: Literal["7", "30", "all"] = "30", sort: Literal["hours", "checks", "lessons", "days"] = "hours",
+                       current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.1: bảng xếp hạng tiến trình học (giờ học, số ngày học, bài kiểm tra đã làm, bài học đã đạt, trạng thái học)."""
+    from backend import progress_board
+
+    return progress_board.board(current_user.user_id, period, sort)
+
+
 @router.get("/me/journey/weeks/{week_number}")
 def get_week(week_number: int, current_user: AuthenticatedUser = Depends(get_current_user)):
     return learning_journey.week_detail(current_user.user_id, week_number)

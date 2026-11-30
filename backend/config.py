@@ -17,7 +17,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 
 # Application Settings
 APP_NAME = "CareerAdapt AI"
-APP_VERSION = "6.0.0"
+APP_VERSION = "6.2.1"
 DEBUG = os.getenv("CAREERADAPT_DEBUG", "False").lower() == "true"
 PORT = int(os.getenv("PORT", "8000"))
 HOST = os.getenv("HOST", "127.0.0.1")
@@ -48,6 +48,9 @@ AI_DAILY_TOKENS_PER_USER = int(os.getenv("AI_DAILY_TOKENS_PER_USER", "60000"))
 AI_DAILY_TOKENS_TOTAL = int(os.getenv("AI_DAILY_TOKENS_TOTAL", "1000000"))
 AI_MAX_TOOL_ROUNDS = int(os.getenv("AI_MAX_TOOL_ROUNDS", "4"))
 AI_REQUEST_DEADLINE_SECONDS = float(os.getenv("AI_REQUEST_DEADLINE_SECONDS", "45"))
+# 6.0.1: Gemini counts a model's thinking inside maxOutputTokens. This much is added on top of what each feature
+# asks for, so a thinking model (gemini-3.5-flash and later) still has room for the answer itself.
+AI_THINKING_HEADROOM_TOKENS = int(os.getenv("AI_THINKING_HEADROOM_TOKENS", "4096"))
 AI_CONTEXT_MESSAGES = int(os.getenv("AI_CONTEXT_MESSAGES", "12"))
 
 # Business Rules Constants

@@ -1,0 +1,48 @@
+{
+  "version": "SALARY-COMPANIES-1.0",
+  "unit": "triệu đồng/tháng",
+  "scope_note": "Mức lương do chính công ty ghi trong tin tuyển dụng công khai cho vị trí về dữ liệu (Data Analyst, BI, phân tích dữ liệu). Đây là khoảng lương công ty đưa ra khi tuyển, không phải lương thực nhận của nhân viên; tin không ghi rõ lương gross hay net. Tin tuyển dụng có thời hạn, hãy mở tin gốc để xem tình trạng mới nhất.",
+  "sources": [
+    {
+      "source_id": "TOPCV-2026-11-30",
+      "kind": "JOB_POSTING",
+      "label": "TopCV - tin tuyển dụng Data Analyst",
+      "url": "https://www.topcv.vn/tim-viec-lam-data-analyst",
+      "checked_at": "2026-11-30",
+      "note": "Từng tin được mở và kiểm tra ngày 30/11/2026: mức lương, nơi làm việc, kinh nghiệm và hạn ứng tuyển lấy từ chính trang tin. Chỉ lấy tin ghi mức lương cụ thể (bỏ tin \"Thỏa thuận\")."
+    }
+  ],
+  "companies": [
+    {"company_id": "fpt-telecom", "name": "Công ty Cổ phần Viễn thông FPT (FPT Telecom)", "postings": [
+      {"title": "Data Analyst Specialist (Telco/ISP)", "salary_min": 30, "salary_max": 45, "salary_text": "30 - 45 triệu", "city": "Hà Nội", "experience": "2 năm", "deadline": "2026-12-26", "url": "https://www.topcv.vn/brand/fpt-telecom/tuyen-dung/data-analyst-specialist-telco-isp-j2366447.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"},
+      {"title": "Data Business Analytics (Oracle)", "salary_min": 30, "salary_max": 50, "salary_text": "30 - 50 triệu", "city": "Hà Nội", "experience": "3 năm", "deadline": "2027-01-31", "url": "https://www.topcv.vn/brand/fpt-telecom/tuyen-dung/data-business-analytics-oracle-j2340756.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "ngs", "name": "Công ty Cổ phần Tư vấn Công nghệ NGS", "postings": [
+      {"title": "BI Developer", "salary_min": 30, "salary_max": 40, "salary_text": "30 - 40 triệu", "city": "Hà Nội", "experience": "5 năm", "deadline": "2026-12-31", "url": "https://www.topcv.vn/viec-lam/bi-developer/2314538.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "lever-sphere", "name": "Công ty TNHH Lever Sphere Việt Nam", "postings": [
+      {"title": "Phân tích dữ liệu vận hành & tài chính", "salary_min": 25, "salary_max": 40, "salary_text": "25 - 40 triệu", "city": "Hà Nội", "experience": "2 năm", "deadline": "2026-12-31", "url": "https://www.topcv.vn/viec-lam/phan-tich-du-lieu-van-hanh-tai-chinh/2338932.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "upbase", "name": "Công ty Cổ phần Công nghệ UpBase", "postings": [
+      {"title": "Senior Business Data", "salary_min": 25, "salary_max": 40, "salary_text": "25 - 40 triệu", "city": "Hà Nội", "experience": "3 năm", "deadline": "2026-12-18", "url": "https://www.topcv.vn/viec-lam/senior-business-data-tai-upbase/2361299.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "golden-phoenix", "name": "Công ty TNHH Thương mại và Truyền thông Quảng cáo Golden Phoenix", "postings": [
+      {"title": "Phân tích dữ liệu vận hành & tài chính", "salary_min": 20, "salary_max": 35, "salary_text": "20 - 35 triệu", "city": "Hà Nội", "experience": "2 năm", "deadline": "2026-12-31", "url": "https://www.topcv.vn/viec-lam/phan-tich-du-lieu-van-hanh-tai-chinh/2338895.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "simbatech", "name": "Công ty Cổ phần SIMBATECH", "postings": [
+      {"title": "Business Data Analyst", "salary_min": 18, "salary_max": 32, "salary_text": "18 - 32 triệu", "city": "Hà Nội", "experience": "3 năm", "deadline": "2026-12-31", "url": "https://www.topcv.vn/viec-lam/business-data-analyst/1706403.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "educa", "name": "Công ty Cổ phần Giáo dục Educa Corporation (Edupia)", "postings": [
+      {"title": "Chuyên viên phân tích kinh doanh (BI Analyst / Business Intelligence)", "salary_min": 20, "salary_max": 25, "salary_text": "20 - 25 triệu", "city": "Hà Nội", "experience": "2 năm", "deadline": "2026-12-11", "url": "https://www.topcv.vn/brand/educa/tuyen-dung/chuyen-vien-phan-tich-kinh-doanh-bi-analyst-business-intelligence-j2327052.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "kangnam", "name": "Bệnh viện Thẩm mỹ Kangnam", "postings": [
+      {"title": "Chuyên viên tổng hợp dữ liệu và báo cáo quản trị thu nhập", "salary_min": 18, "salary_max": 25, "salary_text": "18 - 25 triệu", "city": "Hà Nội", "experience": "3 năm", "deadline": "2026-12-30", "url": "https://www.topcv.vn/viec-lam/chuyen-vien-tong-hop-du-lieu-va-bao-cao-quan-tri-thu-nhap-18-25m/2353914.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "mh-solution", "name": "Công ty Cổ phần Công nghệ Quốc tế MH Solution", "postings": [
+      {"title": "Chuyên viên Data Analyst", "salary_min": 15, "salary_max": 25, "salary_text": "15 - 25 triệu", "city": "Hà Nội", "experience": "2 năm", "deadline": "2026-12-18", "url": "https://www.topcv.vn/viec-lam/chuyen-vien-data-analyst-ha-noi/2360786.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "alc-phu-quy", "name": "Công ty Cổ phần ALC Phú Quý", "postings": [
+      {"title": "Chuyên viên phân tích dữ liệu", "salary_min": 15, "salary_max": 25, "salary_text": "15 - 25 triệu", "city": "Hà Nội", "experience": "2 năm", "deadline": "2026-12-16", "url": "https://www.topcv.vn/viec-lam/chuyen-vien-phan-tich-du-lieu/2290377.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "sixdo", "name": "Công ty Cổ phần Thời trang SIXDO", "postings": [
+      {"title": "Chuyên viên phân tích dữ liệu bán lẻ", "salary_min": 13, "salary_max": 25, "salary_text": "13 - 25 triệu", "city": "Hà Nội", "experience": "1 năm", "deadline": "2026-12-31", "url": "https://www.topcv.vn/viec-lam/chuyen-vien-phan-tich-du-lieu-ban-le/2321660.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "lb-global", "name": "Công ty Cổ phần Thương mại Quốc tế LB Global", "postings": [
+      {"title": "Business Analyst - Data hệ thống phân phối", "salary_min": 12, "salary_max": 22, "salary_text": "12 - 22 triệu", "city": "Hà Nội", "experience": "Dưới 1 năm", "deadline": "2027-02-28", "url": "https://www.topcv.vn/viec-lam/business-analyst-data-he-thong-phan-phoi-che-do-tot/2315450.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "base-enterprise", "name": "Công ty Cổ phần Base Enterprise", "postings": [
+      {"title": "Data Technical Consultant (BI/AI Agent/POC)", "salary_min": 14, "salary_max": 20, "salary_text": "14 - 20 triệu", "city": "Hồ Chí Minh", "experience": "1 năm", "deadline": "2026-12-10", "url": "https://www.topcv.vn/viec-lam/data-technical-consultant-bi-ai-agent-poc/2353811.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "feliz-homes", "name": "Công ty TNHH Quản lý Bất động sản Feliz Homes", "postings": [
+      {"title": "Chuyên viên phân tích dữ liệu thống kê", "salary_min": 12, "salary_max": 20, "salary_text": "12 - 20 triệu", "city": "Hồ Chí Minh", "experience": "1 năm", "deadline": "2026-12-20", "url": "https://www.topcv.vn/viec-lam/chuyen-vien-phan-tich-du-lieu-thong-ke/2304889.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]},
+    {"company_id": "glamor", "name": "Công ty Cổ phần Thời trang Quốc tế Glamor", "postings": [
+      {"title": "Chuyên viên phân tích dữ liệu", "salary_min": 10, "salary_max": 15, "salary_text": "10 - 15 triệu", "city": "Hồ Chí Minh", "experience": "1 năm", "deadline": "2026-12-20", "url": "https://www.topcv.vn/viec-lam/chuyen-vien-phan-tich-du-lieu/2304879.html", "source_id": "TOPCV-2026-11-30", "checked_at": "2026-11-30"}]}
+  ]
+}

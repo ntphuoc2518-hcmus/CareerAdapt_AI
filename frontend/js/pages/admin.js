@@ -214,7 +214,8 @@ const SALARY_ROWS = 4;
 
 /** Salary reference shown to learners: only figures with a public source are accepted by the server. */
 async function salaryPane() {
-    const salary = (await api("/career-process/admin/salary-reference")).salary || { bands: [], source: {} };
+    const [reference, companies] = await Promise.all([api("/career-process/admin/salary-reference"), api("/career-process/admin/salary-companies")]);
+    const salary = reference.salary || { bands: [], source: {} };
     const field = (name, label, value, extra = "") => `<label class="field"><span>${label}</span><input class="input" name="${name}" value="${esc(value ?? "")}" ${extra}></label>`;
     const bands = Array.from({ length: SALARY_ROWS }, (unused, index) => salary.bands[index] || {});
     return `<form data-form="salary" class="stack salary-form"><p class="adm-note sub small">${icon("info")}<span>Chỉ nhập số liệu lấy từ báo cáo công khai và ghi đúng nguồn.</span></p>
@@ -225,7 +226,11 @@ async function salaryPane() {
         ${field("missing_note", "Ghi chú số liệu còn thiếu", salary.missing_note, 'maxlength="300"')}${field("scope_note", "Ghi chú phạm vi", salary.scope_note, 'maxlength="400"')}</fieldset>
         <fieldset class="adm-fieldset"><legend>Nguồn</legend>
         <div class="form-grid">${field("source_label", "Tên báo cáo", salary.source.label, 'required maxlength="200"')}${field("source_url", "Đường dẫn", salary.source.url, 'type="url" required maxlength="500"')}${field("survey_period", "Thời gian khảo sát", salary.source.survey_period, 'maxlength="120"')}${field("sample_size", "Số người trả lời", salary.source.sample_size, 'type="number" min="1"')}${field("checked_at", "Ngày kiểm tra", salary.source.checked_at, 'type="date" required')}</div></fieldset>
-        <div><button class="btn btn-primary" type="submit">Lưu lương tham khảo</button></div></form>`;
+        <div><button class="btn btn-primary" type="submit">Lưu lương tham khảo</button></div></form>
+        <form data-form="salary-companies" class="stack salary-form"><fieldset class="adm-fieldset"><legend>Lương theo công ty (${companies.companies.length} công ty)</legend>
+            <p class="adm-note sub small">${icon("info")}<span>Mỗi vị trí cần mức lương công ty tự ghi (triệu đồng/tháng, tối thiểu ≤ tối đa), liên kết https tới tin gốc và ngày kiểm tra. Mỗi nguồn cần liên kết và ngày kiểm tra. Máy chủ từ chối dữ liệu thiếu nguồn.</span></p>
+            <label class="field"><span>Dữ liệu (JSON)</span><textarea class="textarea mono" name="companies_json" rows="18" spellcheck="false">${esc(JSON.stringify(companies, null, 2))}</textarea></label>
+            <div><button class="btn btn-primary" type="submit">Lưu lương theo công ty</button></div></fieldset></form>`;
 }
 
 /* --- Questions written by experts (5.35) --- */
@@ -462,6 +467,14 @@ export async function renderAdmin(section = "") {
                 const values = formData(form);
                 await api("/admin/contributors", { method: "POST", body: { email: values.email.trim(), note: values.note } });
                 await refresh("Đã cấp quyền đóng góp câu hỏi.");
+            },
+            "salary-companies": async form => {
+                let data;
+                try { data = JSON.parse(formData(form).companies_json); } catch { toast("JSON không hợp lệ. Hãy kiểm tra dấu ngoặc và dấu phẩy.", "bad"); return; }
+                await withBusy(form.querySelector('button[type="submit"]'), async () => {
+                    const saved = await api("/career-process/admin/salary-companies", { method: "PUT", body: data });
+                    await refresh(`Đã lưu ${saved.companies.length} công ty.`);
+                });
             },
             salary: async form => {
                 const values = formData(form);

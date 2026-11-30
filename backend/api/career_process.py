@@ -229,6 +229,28 @@ def write_salary_reference(body: SalaryBody, admin_user: AuthenticatedUser = Dep
     return {"salary": insights.save_salary_reference(data)}
 
 
+@router.get("/salary")
+def read_salary(current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.1 Tham khảo lương: báo cáo thị trường và mức lương các công ty ghi trong tin tuyển dụng công khai, kèm nguồn."""
+    from backend import salary_companies
+
+    return {"market": insights.salary_reference(), "companies": salary_companies.view()}
+
+
+@router.get("/admin/salary-companies")
+def read_salary_companies(admin_user: AuthenticatedUser = Depends(require_admin_user)):
+    from backend import salary_companies
+
+    return salary_companies.load()
+
+
+@router.put("/admin/salary-companies")
+def write_salary_companies(body: dict, admin_user: AuthenticatedUser = Depends(require_admin_user)):
+    from backend import salary_companies
+
+    return salary_companies.save(body)
+
+
 @router.post("/change-goal")
 def change_goal(body: ResetBody, current_user: AuthenticatedUser = Depends(get_current_user)):
     """Đổi JD mục tiêu mà vẫn giữ mức kỹ năng đã xác thực, bài kiểm tra và lịch sử học."""

@@ -1,6 +1,6 @@
 # CareerAdapt AI
 
-Phiên bản 6.0.0 (30/11/2026). Triển khai công khai: `docs/TRIEN_KHAI.md`.
+Phiên bản 6.2.1 (30/11/2026). Triển khai công khai: `docs/TRIEN_KHAI.md`.
 
 Hệ thống phát triển năng lực Data Analyst bằng đánh giá có bằng chứng, mục tiêu theo JD và lộ trình học cá nhân hóa.
 Đồ án môn Tư duy Tính toán, HCMUS.

@@ -46,12 +46,12 @@ const ADVICE = {
             { question: "Dựa trên lộ trình hiện tại, tôi nên sắp xếp việc học tuần này thế nào để theo kịp lịch?", label: "Sắp xếp việc học tuần này", icon: "calendar" },
         ],
     },
-    rank: {
-        role: "Cố vấn sẵn sàng ứng tuyển",
-        text: "Tôi giải thích vị trí của bạn và kỹ năng nào giúp cải thiện thứ hạng. Thứ hạng do hệ thống tính.",
+    salary: {
+        role: "Cố vấn nghề nghiệp",
+        text: "Tôi giải thích các mức lương tham khảo và những yếu tố khiến lương vị trí dữ liệu khác nhau giữa các công ty. Số liệu lấy từ nguồn công khai, không phải cam kết thu nhập.",
         asks: [
-            { task: "readiness_advice", label: "Tư vấn mức sẵn sàng", icon: "shield" },
-            { question: "Khoảng cách kỹ năng nào giúp tôi cải thiện thứ hạng nhiều nhất?", label: "Làm sao để tăng thứ hạng?", icon: "trophy" },
+            { question: "Vì sao mức lương Data Analyst giữa các công ty và theo số năm kinh nghiệm lại khác nhau nhiều như vậy?", label: "Vì sao lương khác nhau?", icon: "growth" },
+            { question: "Với kỹ năng hiện tại của tôi, tôi nên chuẩn bị gì để ứng tuyển vị trí Data Analyst có mức lương tốt hơn?", label: "Chuẩn bị gì để lương tốt hơn?", icon: "target" },
         ],
     },
     progress: {

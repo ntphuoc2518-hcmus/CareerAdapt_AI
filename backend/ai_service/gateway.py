@@ -136,7 +136,8 @@ class GeminiProvider:
         return {"role": "model" if message.role == "assistant" else "user", "parts": parts}
 
     def _body(self, request: ChatRequest) -> dict:
-        generation: dict[str, Any] = {"temperature": request.temperature, "maxOutputTokens": request.max_output_tokens}
+        # 6.0.1: max_output_tokens is the size of the answer; thinking models spend tokens before it, inside the same limit.
+        generation: dict[str, Any] = {"temperature": request.temperature, "maxOutputTokens": request.max_output_tokens + max(0, config.AI_THINKING_HEADROOM_TOKENS)}
         if request.json_schema is not None:
             generation.update(responseMimeType="application/json", responseJsonSchema=request.json_schema)
         body: dict[str, Any] = {
@@ -309,6 +310,10 @@ def structured(system: str, payload: Any, schema: dict, *, task: str, user_id: A
     text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
     request = ChatRequest(system=system, messages=[Message("user", text)], json_schema=schema, max_output_tokens=max_output_tokens, temperature=temperature)
     result = chat(request, task=task, user_id=user_id, conversation_id=conversation_id, retries=retries, deadline=deadline)
+    if result.finish_reason in {"MAX_TOKENS", "length"}:
+        # 6.0.1: a reply cut by the token limit is said as such, not as "invalid JSON".
+        trace(task, "REJECTED", model=result.model, user_id=user_id, conversation_id=conversation_id, error="AI_TRUNCATED")
+        raise GatewayError("Câu trả lời của AI bị cắt vì vượt giới hạn độ dài.", "AI_TRUNCATED")
     try:
         data = json.loads(result.text)
     except json.JSONDecodeError:

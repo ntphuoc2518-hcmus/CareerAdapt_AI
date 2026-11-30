@@ -15,7 +15,8 @@ SECTIONS = re.findall(r"^    ([a-z]+): \{$", SOURCE, flags=re.M)
 
 
 def test_the_strip_covers_every_plan_section():
-    assert set(SECTIONS) == {"overview", "exam", "gap", "roadmap", "rank", "progress"}
+    # 6.1: "Xếp hạng và lương" (rank) became "Tham khảo lương" (salary); the ranking moved into the roadmap.
+    assert set(SECTIONS) == {"overview", "exam", "gap", "roadmap", "salary", "progress"}
 
 
 def test_every_task_button_names_a_real_server_task():

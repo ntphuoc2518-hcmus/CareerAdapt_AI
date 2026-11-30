@@ -55,6 +55,7 @@ ADVISORS = {
     "plan_roadmap": ("Roadmap Advisor", "Tập trung vào lộ trình và thứ tự học."),
     "plan_progress": ("Progress Advisor", "Tập trung vào tiến độ, lịch ôn và mini-test."),
     "plan_rank": ("Career Launch Advisor", "Tập trung vào vị trí so với học viên khác, mức sẵn sàng và kỹ năng cần cải thiện; không ước đoán lương hay kết quả tuyển dụng."),
+    "plan_salary": ("Career Advisor", "Tập trung vào mức lương tham khảo của vị trí dữ liệu: nói rõ số liệu lấy từ nguồn công khai, khác nhau theo công ty và kinh nghiệm; không hứa hẹn thu nhập hay kết quả tuyển dụng."),
     "resources": ("Learning Tutor", "Tập trung vào học liệu đã duyệt và cách học."),
     "tests": ("Learning Tutor", "Hỗ trợ ôn tập, không đưa đáp án của bài đang làm."),
     "profile": ("Career Launch Advisor", "Tập trung vào mức sẵn sàng và chuẩn bị ứng tuyển."),

@@ -5,7 +5,8 @@ import { icon, skillTile, tile, aiAvatar } from "../icons.js";
 import { renderReview } from "./exam.js";
 import { renderGap } from "./gap.js";
 import { renderProgress } from "./progress.js";
-import { basisCard, levelOf, openLevelGuide, renderRank, standing } from "./rank.js";
+import { basisCard, levelOf, openLevelGuide } from "./rank.js";
+import { renderSalary } from "./salary.js";
 import { openResetDialog } from "./process.js";
 import { renderRoadmap } from "./roadmap.js";
 import { pageHero } from "../hero.js";
@@ -16,7 +17,7 @@ import { mountPlanAdvisor } from "../plan-advisor.js";
 import { expressionForScore, expressiveHead } from "../faces.js";
 
 const CAREER_TABS = [["da", "Data Analyst", "chart"], ["backend", "Backend Developer", "code"], ["qa", "QA Tester", "flask"]];
-const SECTIONS = [["overview", "Khai báo và JD", "file"], ["exam", "Kết quả bài làm", "check"], ["gap", "Khoảng cách kỹ năng", "pulse"], ["roadmap", "Lộ trình học tập", "route"], ["rank", "Xếp hạng và lương", "trophy"], ["progress", "Nhắc nhở", "bell"]];
+const SECTIONS = [["overview", "Khai báo và JD", "file"], ["exam", "Kết quả bài làm", "check"], ["gap", "Khoảng cách kỹ năng", "pulse"], ["roadmap", "Lộ trình học tập", "route"], ["salary", "Tham khảo lương", "growth"], ["progress", "Nhắc nhở", "bell"]];
 const METHODS = { PICK: "Chọn từ danh sách", IMPORT: "Nhập hoặc import tệp", FORM: "Biểu mẫu" };
 
 /* 5.53: the plan's menu stands on the left like the Hồ sơ menu (a row above the page on narrower screens).
@@ -198,12 +199,10 @@ function nextStrip(data, insights) {
     const unmet = skills.filter(item => item.verified_level < item.target_level);
     // Same rule as the server summary: the unmet skill furthest below its JD level.
     const weakest = unmet.length ? unmet.reduce((low, item) => (item.verified_level - item.target_level < low.verified_level - low.target_level ? item : low)) : null;
-    const ranking = insights.ranking;
     const overall = levelOf(insights.levels, data.conclusion.overall_level);
     const fact = (name, label, value, sub, tone = "") => `<div class="rs-fact ${tone}">${tile(name, "brand", "tile-sm")}<div><span>${label}</span><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ""}</div></div>`;
     return `<section class="card rs-strip">
         ${fact("shield", "Trình độ", esc(data.conclusion.overall_label), `Mức ${data.conclusion.overall_level}/3 · ${esc(overall.stage)}`)}
-        ${fact("trophy", "Cạnh tranh", ranking.me ? esc(standing(ranking)) : "Chưa xếp hạng", ranking.me && ranking.top_percent ? `Hạng ${ranking.me.rank}/${ranking.total}` : "")}
         ${weakest ? fact("route", "Ưu tiên học", esc(skillName(weakest.skill_code)), `Mức ${weakest.verified_level} → ${weakest.target_level}`, "is-focus") : fact("check", "Ưu tiên học", "Đã đạt mọi kỹ năng JD", "", "is-focus")}
         <a class="btn btn-secondary rs-roadmap" href="#/plan/da/roadmap"><span>Mở lộ trình</span>${icon("arrow")}</a></section>`;
 }
@@ -289,11 +288,12 @@ export async function renderPlan(career, section, rest = "") {
         renderReview(await api("/career-process/exam/review"), { backHref: "#/plan/da/exam", backLabel: "Quay lại kết quả", start });
         return undefined;
     }
+    if (section === "rank") section = "salary"; // 6.1: the old section name opens Tham khảo lương
     subnav("da", section);
     const key = SECTIONS.some(([id]) => id === section) ? section : "overview";
     if (key === "exam") await examResult();
     else if (key === "gap") await renderGap();
-    else if (key === "rank") await renderRank();
+    else if (key === "salary") await renderSalary();
     else if (key === "roadmap") await renderRoadmap(rest);
     else if (key === "progress") await renderProgress();
     else await overview(run);
@@ -310,7 +310,7 @@ export async function renderPlan(career, section, rest = "") {
      exam:     everything shown (5.50): score card, next card, skill table, basis (closed)
      gap:      gap chart shown · detail, priority, other JDs behind buttons
      roadmap:  progress, next lesson and the weekly breakdown shown · final, older lessons behind buttons
-     rank:     everything shown (5.51): hero, board with filters, comparison, salary
+     salary:   everything shown (6.1): market report, companies (each opens its postings)
      progress: due tasks shown · log behind a button --- */
 const has = selector => element => Boolean(element.querySelector(selector));
 const PANELS = {
@@ -330,10 +330,8 @@ const PANELS = {
         { id: "final", title: "Bài đánh giá tổng hợp", hint: "Bài đánh giá cuối lộ trình", icon: "trophy", match: el => el.matches(".jr-final") },
         { id: "other", title: "Bài chưa xếp và bài cũ", hint: "Hoạt động chưa xếp lịch, bài từ phiên bản trước", icon: "file", match: el => el.matches(".jr-unscheduled") },
     ],
-    // 5.85: the ranking and the salary stay in view; the comparison with the group and the level spread open from a button.
-    rank: [
-        { id: "compare", title: "So với nhóm và phân bố", hint: "Bạn so với trung bình nhóm, số học viên ở mỗi trình độ", icon: "chart", match: el => el.matches(".rk2-row") },
-    ],
+    // 6.1: Tham khảo lương shows everything; the market report first, then the companies.
+    salary: [],
     progress: [
         { id: "log", title: "Nhật ký và thay đổi kỹ năng", hint: "Hoạt động đã làm và các lần đổi mức", icon: "clock", match: el => el.matches(".rm-more, .rm-records") },
         { id: "settings", title: "Thiết lập nhắc", hint: "Bật tắt từng loại nhắc, chu kỳ ôn và múi giờ", icon: "filter", match: el => el.matches(".rm-settings") },
