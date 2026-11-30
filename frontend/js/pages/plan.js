@@ -10,6 +10,7 @@ import { renderSalary } from "./salary.js";
 import { openResetDialog } from "./process.js";
 import { renderRoadmap } from "./roadmap.js";
 import { pageHero } from "../hero.js";
+import { mountJdAnalysis } from "../jd-ai.js";
 import { SERIES } from "../charts.js";
 import { syncPlanMenu } from "../layout.js";
 import { disclose } from "../disclose.js";
@@ -128,8 +129,11 @@ function overviewHero(run) {
 }
 
 async function overview(run) {
-    setView(`<div class="stack">${overviewHero(run)}<div class="ov-grid">${skillTable(run)}${jdCard(run.jd || {})}</div>
+    // 6.6: a JD the learner typed or uploaded keeps its checked AI analysis here, after the process is locked.
+    const ownJd = run.jd?.source_type === "JD_USER" && run.jd.jd_id;
+    setView(`<div class="stack">${overviewHero(run)}<div class="ov-grid">${skillTable(run)}${jdCard(run.jd || {})}</div>${ownJd ? `<section class="card jd-ai" id="jd-ai" aria-live="polite"></section>` : ""}
         <div class="ov-reset"><span>${icon("lock")}<span>Quy trình đã khóa từ ${fmtDateTime(run.completed_at)}</span></span><button class="btn btn-ghost btn-sm is-danger" type="button" data-act="reset">${icon("refresh")}<span>Làm lại từ đầu</span></button></div></div>`);
+    if (ownJd) mountJdAnalysis(document.getElementById("jd-ai"), { jd_id: run.jd.jd_id, jd_version: run.jd.jd_version });
     register({
         actions: {
             reset: element => withBusy(element, openResetDialog),

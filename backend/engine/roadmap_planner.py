@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Optional
 
-ALGORITHM_VERSION = "ROADMAP-4.0"
+ALGORITHM_VERSION = "ROADMAP-4.1"
 ASSESSMENT_PRIORITY_BASE = 1000.0
 
 

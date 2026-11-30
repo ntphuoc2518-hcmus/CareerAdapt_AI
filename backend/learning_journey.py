@@ -393,6 +393,7 @@ def _week(week: dict, states: dict[str, dict], today: Optional[date] = None) -> 
             "allocated_hours": item.get("allocated_hours"), "segment": item.get("segment"), "total_segments": item.get("total_segments"), "estimated_hours": activity.get("estimated_hours"),
             **{key: state.get(key) for key in ("learning_state", "level_short", "confirm_level", "retry_at", "review_state", "review_due_at", "study_seconds", "time_percent", "session", "review_micro_id", "open_check_id", "review_cycle_days")},
             **_resource_hint(activity),
+            "ai_reason": item.get("ai_reason"),
         }
         lessons.append(lesson)
         topics.setdefault(item.get("target_skill"), []).append(lesson)
@@ -411,6 +412,8 @@ def _week(week: dict, states: dict[str, dict], today: Optional[date] = None) -> 
         "lessons_total": len(distinct), "lessons_done": done, "percent": round(100 * done / len(distinct)) if distinct else 0, "state": state, "overdue_days": overdue,
         "next_lesson": {"activity_id": following["activity_id"], "title": following["title"]} if following else None,
         "objectives": [text for text in outcomes if text], "assessments": [item for item in week["activities"] if item.get("kind") == "ASSESSMENT"],
+        # 6.6: the week's theme and goal when the AI arranged the roadmap (checked by backend/roadmap_ai.py).
+        "theme": week.get("theme") or None, "goal": week.get("goal") or None,
     }
 
 
@@ -575,6 +578,7 @@ def journey(user_id: uuid.UUID) -> Optional[dict]:
         "waiting_checks": len(waiting), "due_reviews": sum(1 for item in states.values() if item["review_state"] == "DUE"),
         "pending_completion_checks": sum(1 for item in states.values() if item["learning_state"] in ("PENDING_CHECK", "NEEDS_REVIEW")),
         "next_lesson": following, "weeks": weeks, "current_session": session_view(current_session(user_id)),
+        "planned_by": schedule.get("planned_by", "RULES"), "ai_plan": schedule.get("ai_plan"),
         "unscheduled": schedule.get("unscheduled_activities", []), "meets_deadline": schedule.get("meets_deadline"),
         "carried_lessons": [{"activity_id": activity_id, "title": (store.get_activity(activity_id) or {}).get("title", activity_id), "target_skill": (store.get_activity(activity_id) or {}).get("target_skill"),
                              "learning_state": states.get(activity_id, {}).get("learning_state"), "review_state": states.get(activity_id, {}).get("review_state"), "review_due_at": states.get(activity_id, {}).get("review_due_at")}

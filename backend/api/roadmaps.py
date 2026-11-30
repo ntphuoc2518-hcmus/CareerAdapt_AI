@@ -124,6 +124,8 @@ def _change_reason(previous: dict, roadmap: dict) -> str:
         reasons.append("có kết quả đánh giá mới")
     if previous.get("completed_activity_ids") != roadmap["completed_activity_ids"]:
         reasons.append("cập nhật hoạt động đã hoàn thành")
+    if previous.get("algorithm_version") and previous.get("algorithm_version") != roadmap.get("algorithm_version"):
+        reasons.append("cách xếp lịch mới giữ mỗi bài trọn trong một tuần")
     return "Lập lại lịch vì " + ", ".join(reasons) + "." if reasons else GENERIC_CHANGE
 
 
@@ -186,6 +188,28 @@ def build_roadmap(user_id: uuid.UUID, completed_override: Optional[set[str]] = N
     schedule["unscheduled_activities"].extend(plan["excluded"])
     schedule["meets_deadline"] = not any(item.get("kind") != "JD_REQUIREMENT" for item in schedule["unscheduled_activities"])
     today = local_today(preferences)
+    total_needed = sum(float(item.get("estimated_hours") or 0) for item in plan["items"])
+    assessed_levels = {code: item["level"] for code, item in profile.get("assessed_skills", {}).items()}
+
+    signature_inputs = {
+        "assessed_levels": assessed_levels, "target": target_summary(target), "requirements": target.get("requirements_by_skill"),
+        "weekly_hours_budget": weekly_hours, "target_timeline_weeks": timeline_weeks, "completed_activity_ids": sorted(completed_ids),
+        "items": [{key: item.get(key) for key in ("activity_id", "estimated_hours", "prerequisites", "priority_score")} for item in plan["items"]],
+        "resources": sorted(resource["resource_id"] for item in plan["items"] for resource in item.get("resources", [])),
+        "algorithm": ALGORITHM_VERSION,
+        # The plan's first day is part of what was planned: a restart from today is a new plan even when nothing else changed (audit B-01).
+        "start_date": today.isoformat() if restart else existing.get("start_date", today.isoformat()),
+    }
+    planning_signature = hashlib.sha256(json.dumps(signature_inputs, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+    unchanged = existing.get("planning_signature") == planning_signature
+    # 6.6: the AI arranges the chosen lessons for this learner; roadmap_ai checks prerequisites, weekly hours and the
+    # deadline and keeps the rule plan when a check fails. A plan whose inputs did not change keeps its checked arrangement.
+    if unchanged and (existing.get("schedule") or {}).get("planned_by") == "AI":
+        schedule = copy.deepcopy(existing["schedule"])
+    elif not unchanged:
+        from backend.roadmap_ai import personalize
+
+        schedule = personalize(schedule, evaluation, target, weekly_hours, timeline_weeks, user_id)
     activity_plan = attach_dates(schedule, today, cycle_days)
     old_plan = existing.get("activity_plan") or {}
     retired = []
@@ -201,20 +225,6 @@ def build_roadmap(user_id: uuid.UUID, completed_override: Optional[set[str]] = N
             reached = (levels.get(activity.get("target_skill")) or 0) >= int(activity.get("target_level") or 99)
             retired.append({"activity_id": aid, "title": activity.get("title", aid), "target_skill": activity.get("target_skill"),
                             "reason": "Mức đã xác thực đã đạt yêu cầu của bài này." if reached else "Bài này không còn cần cho mục tiêu hiện tại."})
-    total_needed = sum(float(item.get("estimated_hours") or 0) for item in plan["items"])
-    assessed_levels = {code: item["level"] for code, item in profile.get("assessed_skills", {}).items()}
-
-    signature_inputs = {
-        "assessed_levels": assessed_levels, "target": target_summary(target), "requirements": target.get("requirements_by_skill"),
-        "weekly_hours_budget": weekly_hours, "target_timeline_weeks": timeline_weeks, "completed_activity_ids": sorted(completed_ids),
-        "items": [{key: item.get(key) for key in ("activity_id", "estimated_hours", "prerequisites", "priority_score")} for item in plan["items"]],
-        "resources": sorted(resource["resource_id"] for item in plan["items"] for resource in item.get("resources", [])),
-        "algorithm": ALGORITHM_VERSION,
-        # The plan's first day is part of what was planned: a restart from today is a new plan even when nothing else changed (audit B-01).
-        "start_date": today.isoformat() if restart else existing.get("start_date", today.isoformat()),
-    }
-    planning_signature = hashlib.sha256(json.dumps(signature_inputs, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
-    unchanged = existing.get("planning_signature") == planning_signature
     now = utcnow().isoformat()
 
     next_scheduled = next((

@@ -1,5 +1,5 @@
 {
-  "bank_version": "EX-DA-1.3",
+  "bank_version": "EX-DA-1.4",
   "pass_threshold": 70,
   "datasets": {
     "A": "orders_da01a.csv",
@@ -728,7 +728,7 @@
           "type": "text_regex",
           "min_matches": 1,
           "patterns": [
-            "de xuat|khuyen nghi|kien nghi|nen |recommend|should|suggest|propose"
+            "de xuat|khuyen nghi|kien nghi|nen |\\bcan (phai )?(ra soat|kiem tra|lien he|bo sung|thiet lap|xem xet|tang cuong|day manh|tap trung|uu tien|theo doi|dieu tra|phan tich|cai thien|toi uu|trien khai|xu ly|thu thap|danh gia|chay|mo rong)|recommend|should|suggest|propose|need to"
           ],
           "description": "Có khuyến nghị hành động"
         },

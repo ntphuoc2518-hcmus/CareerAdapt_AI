@@ -73,6 +73,58 @@ def get_progress_board(period: Literal["7", "30", "all"] = "30", sort: Literal["
     return progress_board.board(current_user.user_id, period, sort)
 
 
+def _ai_check(user_id, ask_ai: bool) -> dict:
+    from backend import journey_ai
+
+    # The route runs without the request lock (main.LOCK_FREE_AI): the learner's data is read under their lock,
+    # then the AI is asked with the lock released.
+    with store.user_scope(user_id):
+        overview = learning_journey.journey(user_id)
+        today = local_today(get_preferences(user_id))
+    if not overview:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có lộ trình.")
+    return journey_ai.coach(user_id, overview, today, ask_ai)
+
+
+@router.get("/me/journey/ai-check")
+def get_ai_check(current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.6: tình hình lộ trình tính từ dữ liệu đã lưu, kèm nhận xét của AI nếu hôm nay đã có."""
+    return _ai_check(current_user.user_id, False)
+
+
+@router.post("/me/journey/ai-check")
+def post_ai_check(current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.6: nhờ AI đọc tình hình lộ trình hôm nay (mỗi ngày, mỗi bộ dữ kiện chỉ gọi AI một lần)."""
+    return _ai_check(current_user.user_id, True)
+
+
+def _own_lesson(user_id, activity_id: str) -> None:
+    if activity_id not in learning_journey.lesson_states(user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bài học không có trong lộ trình của bạn.")
+
+
+@router.get("/me/journey/lessons/{activity_id}/ai-resources")
+def get_ai_resources(activity_id: str, current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.6: học liệu đã duyệt AI chọn cho bài này, nếu đã có."""
+    from backend import resource_ai
+
+    with store.user_scope(current_user.user_id):
+        _own_lesson(current_user.user_id, activity_id)
+        prepared = resource_ai.prepare(current_user.user_id, activity_id)
+    return resource_ai.picks(current_user.user_id, activity_id, False, prepared)
+
+
+@router.post("/me/journey/lessons/{activity_id}/ai-resources")
+def post_ai_resources(activity_id: str, current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.6: nhờ AI chọn học liệu đã duyệt hợp với bài này và chỗ bạn còn yếu."""
+    from backend import resource_ai
+
+    with store.user_scope(current_user.user_id):
+        _own_lesson(current_user.user_id, activity_id)
+        prepared = resource_ai.prepare(current_user.user_id, activity_id)
+    return resource_ai.picks(current_user.user_id, activity_id, True, prepared)
+
+
 @router.get("/me/journey/weeks/{week_number}")
 def get_week(week_number: int, current_user: AuthenticatedUser = Depends(get_current_user)):
     return learning_journey.week_detail(current_user.user_id, week_number)

@@ -7,6 +7,7 @@ Orchestrates:
 """
 from __future__ import annotations
 import json
+import re
 import os
 import secrets
 import sys
@@ -80,6 +81,10 @@ if config.ALLOWED_HOSTS:
 API_PREFIXES = ("/auth", "/careers", "/me", "/submissions", "/assessments", "/roadmaps", "/activities", "/admin", "/jds", "/tasks", "/learning-resources", "/micro-tests")
 # The assistant waits on the AI service for seconds and only reads learner data, so it refreshes without the lock.
 LOCK_FREE_PREFIXES = ("/api/v1/assistant/",)
+# 6.6-6.7: routes that wait on the AI for up to minutes. Holding the learner's lock that long would make their other
+# requests (the study timer's heartbeat, page loads) fail with LEARNER_BUSY. They take the lock themselves, only
+# while reading the learner's data (store.user_scope), and write nothing but checked AI output and question drafts.
+LOCK_FREE_AI = re.compile(r"^(?:/api/v1)?/(jds/[^/]+/versions/\d+/ai-analysis|me/journey/ai-check|me/journey/lessons/[^/]+/ai-resources|admin/contributions/(ai-draft|[^/]+/ai-review))$")
 
 
 def is_api_path(path: str) -> bool:
@@ -105,7 +110,7 @@ async def learner_sync_middleware(request: Request, call_next):
     if user is None:
         return await call_next(request)
     request.state.careeradapt_user = user
-    if path.startswith(LOCK_FREE_PREFIXES):
+    if path.startswith(LOCK_FREE_PREFIXES) or LOCK_FREE_AI.match(path):
         await run_in_threadpool(_refresh, user)
         return await call_next(request)
     try:

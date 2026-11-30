@@ -42,7 +42,7 @@ function groupedView(data) {
     const weekIds = (data.this_week?.resource_ids || []).filter(id => byId[id]);
     const used = new Set(weekIds);
     const week = weekIds.length
-        ? `<section class="res-group is-week"><h2 class="h-ic">${icon("calendar")}<span>Cho tuần ${data.this_week.week_number} của lộ trình</span></h2>
+        ? `<section class="res-group is-week" id="res-week"><h2 class="h-ic">${icon("calendar")}<span>Cho tuần ${data.this_week.week_number} của lộ trình</span></h2>
             <p class="sub small">Học liệu của các bài trong tuần học hiện tại.</p>${cardList(weekIds.map(id => byId[id]), "week", GROUP_SHOWN)}</section>` : "";
     const groups = new Map();
     data.items.filter(item => !used.has(item.resource_id)).forEach(item => {
@@ -50,9 +50,13 @@ function groupedView(data) {
         if (!groups.has(skill)) groups.set(skill, []);
         groups.get(skill).push(item);
     });
-    const sections = [...groups.entries()].map(([skill, items]) => `<section class="res-group"><h2 class="h-ic">${skill ? skillIcon(skill) : icon("book")}<span>${skill ? esc(skillName(skill)) : "Khác"}</span><span class="badge badge-muted">${items.length}</span></h2>
+    const sections = [...groups.entries()].map(([skill, items]) => `<section class="res-group" id="res-${esc(skill || "other")}"><h2 class="h-ic">${skill ? skillIcon(skill) : icon("book")}<span>${skill ? esc(skillName(skill)) : "Khác"}</span><span class="badge badge-muted">${items.length}</span></h2>
         ${cardList(items, `skill-${skill}`, GROUP_SHOWN)}</section>`).join("");
-    return week + sections;
+    // 6.4: a jump bar to each group, since the full list is long (one chip per group, with its count).
+    const chips = [...(week ? [["res-week", "calendar", `Tuần ${data.this_week.week_number}`, weekIds.length]] : []),
+        ...[...groups.entries()].map(([skill, items]) => [`res-${skill || "other"}`, null, skill ? skillName(skill) : "Khác", items.length, skill])];
+    const jump = chips.length > 2 ? `<nav class="res-jump" aria-label="Đi tới nhóm học liệu">${chips.map(([id, name, label, count, skill]) => `<a class="res-jump-chip" href="#${esc(id)}" data-act="res-jump" data-target="${esc(id)}">${skill ? skillIcon(skill) : icon(name || "book")}<span>${esc(label)}</span><b>${count}</b></a>`).join("")}</nav>` : "";
+    return jump + week + sections;
 }
 
 export async function renderResources() {
@@ -77,6 +81,7 @@ export async function renderResources() {
     await draw({});
     register({
         actions: {
+            "res-jump": element => document.getElementById(element.dataset.target)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }),
             "clear-filters": () => draw({}, { focusResults: true }),
             // Reveal the next cards of one list; the first newly shown card takes focus so keyboard users keep their place.
             more: element => {

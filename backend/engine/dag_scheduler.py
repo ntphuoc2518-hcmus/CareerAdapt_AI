@@ -133,8 +133,8 @@ def schedule_dag_roadmap(
     """Place activities into weeks without exceeding the weekly budget or breaking prerequisites.
 
     Activities are taken in priority-respecting topological order. Each one goes into the earliest
-    week after its prerequisites that has room. An activity is split across weeks only when it is
-    marked ``splittable``, and it is scheduled only if all of its hours fit before the deadline, so
+    week after its prerequisites that has room for all of it. An activity is split across weeks only when it is
+    marked ``splittable`` and no single week can hold it, and it is scheduled only if all of its hours fit before the deadline, so
     the plan never shows work that cannot finish. The budget is never raised to fit more.
 
     Returns a dictionary with scheduled_weeks, unscheduled_activities (each with reason_code and
@@ -184,7 +184,13 @@ def schedule_dag_roadmap(
             unscheduled.append(_unscheduled(activity, "EXCEEDS_WEEKLY_BUDGET", f"Thời lượng học phần ({hours:g}h) vượt quỹ giờ mỗi tuần ({weekly_hours_budget:g}h) và không thể chia nhỏ."))
             continue
         segments: list[tuple[int, float]] = []
-        if splittable:
+        # 6.5: a lesson that fits inside one week is kept whole, in the earliest week with room for all of it, so the
+        # same topic is not spread over two weeks. Splitting is kept for lessons longer than a week, or when no single
+        # week before the deadline has room left (then splitting is the only way to finish on time).
+        whole_week = next((week for week in sorted(used) if week >= start and used[week] + hours <= weekly_hours_budget + epsilon), None)
+        if whole_week is not None:
+            segments = [(whole_week, hours)]
+        elif splittable:
             free = sum(weekly_hours_budget - used[week] for week in used if week >= start)
             if free + epsilon >= hours:
                 left = hours
@@ -195,10 +201,6 @@ def schedule_dag_roadmap(
                         left -= portion
                     if left <= epsilon:
                         break
-        else:
-            week = next((week for week in sorted(used) if week >= start and used[week] + hours <= weekly_hours_budget + epsilon), None)
-            if week is not None:
-                segments = [(week, hours)]
         if not segments:
             unscheduled.append(_unscheduled(activity, "INSUFFICIENT_HOURS", f"Không đủ giờ trong {target_timeline_weeks} tuần với {weekly_hours_budget:g}h/tuần."))
             continue

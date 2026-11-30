@@ -52,6 +52,9 @@ NON_ANSWER = re.compile(r"chua ro|khong ro|khong biet|khong hieu|chua biet|chua 
 NON_ANSWER_MAX_WORDS = 30
 FALLING = re.compile(r"\bgiam\b|sut giam|decreas|declin|\bdrop|\bfell\b|\bfall(en|s)?\b")
 RISING = re.compile(r"\btang\b|increas|\bgrew\b|growth|\brose\b|\brisen?\b")
+# A trend is read clause by clause, and a clause about one part of the data is not the overall trend (6.5).
+TREND_CLAUSE_BREAK = re.compile(r"[.!?\n;,:()]+|\b(?:nhung|tuy nhien|trong khi|mac du|but|while|although|whereas)\b")
+SUBGROUP = re.compile(r"khu vuc|\bvung\b|\bmien\b|region|chi nhanh|branch|san pham|product|so luong|\bso don\b|don hang|\borders?\b|khach hang|customer")
 
 
 def tier_for_level(level: Optional[int]) -> int:
@@ -244,8 +247,24 @@ def _number_near_label(text: str, labels: list[str], value: float) -> bool:
 
 
 def _trend(text: str) -> tuple[bool, bool]:
-    normalized = normalize(text)
-    return bool(RISING.search(normalized)), bool(FALLING.search(normalized))
+    """(says it rose, says it fell) about the overall figure.
+
+    6.5: a clause whose subject is a part of the data (a region, a product, the number of orders) does not state
+    the overall trend. Before, "doanh thu khu vực Bắc tăng ..., tổng doanh thu vẫn giảm" counted as saying both,
+    and a correct answer lost the trend mark. A part counts as the subject when it is named before the trend word.
+    """
+    rising = falling = False
+    for clause in TREND_CLAUSE_BREAK.split(re.sub(r"(?<=\d)[.,](?=\d)", "", normalize(text))):
+        part = SUBGROUP.search(clause)
+        for pattern, found in ((RISING, "rising"), (FALLING, "falling")):
+            for match in pattern.finditer(clause):
+                if part and part.start() < match.start():
+                    continue
+                if found == "rising":
+                    rising = True
+                else:
+                    falling = True
+    return rising, falling
 
 
 def _percent_ok(text: str, value: float) -> bool:
@@ -483,8 +502,12 @@ def _confidence(question: dict, outcomes: dict[str, dict], blank: bool) -> float
     return CONFIDENCE_BY_KIND["data" if computed else "keywords"]
 
 
-def verify_exam(questions: list[dict], answers: dict[str, str]) -> dict:
-    """Verifier output for the whole exam, with each skill's level set by its one question."""
+def verify_exam(questions: list[dict], answers: dict[str, str], regrade=None) -> dict:
+    """Verifier output for the whole exam, with each skill's level set by its one question.
+
+    ``regrade`` (6.6, backend/ai_regrade.py) may turn written criteria the rules missed into passes after its own
+    checks against the answer key; it never lowers a mark or changes a critical gate.
+    """
     test_cases: dict[str, dict] = {}
     critical: dict[str, bool] = {}
     skills: dict[str, dict] = {}
@@ -492,6 +515,8 @@ def verify_exam(questions: list[dict], answers: dict[str, str]) -> dict:
         answer = answers.get(question["question_id"], "")
         blank = not answer.strip()
         outcomes, violated = ({}, []) if blank else evaluate_question(question, answer)
+        if regrade and not blank:
+            outcomes = regrade(question, answer, outcomes, violated)
         earned = sum(case["points"] for case in question["cases"] if outcomes.get(case["id"], {}).get("passed"))
         for case in question["cases"]:
             test_cases[f"{question['question_id']}.{case['id']}"] = outcomes.get(case["id"]) or _test_case(False, case["description"], "Câu này chưa được trả lời.", "BLANK_ANSWER")

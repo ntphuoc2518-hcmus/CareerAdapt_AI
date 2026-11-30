@@ -137,6 +137,32 @@ def admin_revoke_contributor(user_id: str, admin: AuthenticatedUser = Depends(re
     return {"revoked": user_id}
 
 
+class AiDraftRequest(BaseModel):
+    skill_code: str = Field(min_length=2, max_length=40)
+    level: int = Field(ge=1, le=3)
+    focus: str = Field(default="", max_length=300)
+
+
+@router.post("/admin/contributions/ai-draft", status_code=status.HTTP_201_CREATED)
+def admin_ai_draft(body: AiDraftRequest, admin: AuthenticatedUser = Depends(require_admin_user)):
+    """6.7: nhờ AI soạn một câu đề thi. Bản nháp qua kiểm tra tự động (AI tự sửa tối đa 2 lần) rồi vào hàng chờ duyệt;
+    chưa qua thì ở lại bản nháp. Không câu nào đến người học khi chưa được quản trị viên duyệt."""
+    from backend import exam_ai
+
+    return exam_ai.generate(admin, body.skill_code, body.level, body.focus)
+
+
+@router.post("/admin/contributions/{contribution_id}/ai-review")
+def admin_ai_review(contribution_id: str, admin: AuthenticatedUser = Depends(require_admin_user)):
+    """6.7: AI soát một câu đang chờ duyệt và liệt kê điểm cần xem. Chỉ là gợi ý; người duyệt quyết định."""
+    from backend import exam_ai
+
+    row = service._row(contribution_id)
+    if row["status"] == "DRAFT" and row["author_id"] != str(admin.user_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy câu hỏi đóng góp.")
+    return exam_ai.review(admin, contribution_id)
+
+
 @router.get("/admin/contributions")
 def admin_list_contributions(status_filter: Optional[Literal["SUBMITTED", "CHANGES_REQUESTED", "APPROVED", "REJECTED", "RETIRED"]] = Query(default=None, alias="status"),
                              admin: AuthenticatedUser = Depends(require_admin_user)):

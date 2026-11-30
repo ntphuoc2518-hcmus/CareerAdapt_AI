@@ -13,7 +13,7 @@ let tab = "reviews";
 /** id: [label, icon, short description shown above the section] */
 const SECTIONS = {
     reviews: ["Bài cần duyệt", "check", "Bài nộp mà máy và AI bất đồng, hoặc AI lỗi nhiều lần. Người duyệt quyết định mức cuối cùng."],
-    contributions: ["Câu hỏi đóng góp", "pen", "Câu do chuyên gia viết, đã qua kiểm tra tự động, chờ một quản trị viên khác người viết duyệt."],
+    contributions: ["Câu hỏi đóng góp", "pen", "Câu do chuyên gia viết hoặc AI soạn, đã qua kiểm tra tự động, chờ quản trị viên duyệt."],
     contributors: ["Người đóng góp", "user", "Cấp hoặc thu hồi quyền viết câu hỏi cho tài khoản chuyên gia."],
     jds: ["Thư viện JD", "file", "JD thật dùng để so khớp năng lực. Kiểm tra link và rà soát định kỳ."],
     resources: ["Học liệu", "book", "Nguồn học gắn với kỹ năng. Chỉ duyệt được khi link đã kiểm tra thành công."],
@@ -237,13 +237,27 @@ async function salaryPane() {
 let contributionFilter = "SUBMITTED";
 const CONTRIBUTION_FILTERS = [["SUBMITTED", "Chờ duyệt"], ["CHANGES_REQUESTED", "Đã yêu cầu sửa"], ["APPROVED", "Đã xuất bản"], ["REJECTED", "Không duyệt"], ["RETIRED", "Ngừng dùng"]];
 
+/* 6.7: the AI drafts an exam question for a skill and difficulty; it is checked and queued like any contribution. */
+function aiDraftForm(meta) {
+    const cells = Object.entries(meta.coverage.exam).flatMap(([code, levels]) => [1, 2, 3].map(level => [code, level, levels[level] ?? levels[String(level)] ?? 0]));
+    const thin = cells.filter(([, , count]) => count <= 1);
+    const first = thin[0] || cells[0] || ["SQL", 1, 0];
+    return `<section class="card ct-ai-draft"><div class="ct-ai-head">${icon("sparkles")}<div><h3>Tạo đề thi bằng AI</h3><p class="sub small">AI soạn một câu đề thi cho bài kiểm tra đầu vào và bài cuối khóa. Hệ thống chạy đáp án mẫu trên bốn bộ dữ liệu; nếu chưa đạt, AI tự sửa tối đa 2 lần. Câu qua kiểm tra vào hàng chờ duyệt bên dưới, chưa có người học nào thấy cho tới khi bạn duyệt.</p></div></div>
+        <form class="ct-ai-form" data-form="ct-ai-draft">
+            <label class="field"><span>Kỹ năng</span><select class="select" name="skill_code">${Object.keys(meta.coverage.exam).map(code => `<option value="${esc(code)}" ${code === first[0] ? "selected" : ""}>${esc(skillName(code))}</option>`).join("")}</select></label>
+            <label class="field"><span>Độ khó</span><select class="select" name="level">${[1, 2, 3].map(level => `<option value="${level}" ${level === first[1] ? "selected" : ""}>${TIER_NAMES[level]}</option>`).join("")}</select></label>
+            <label class="field ct-ai-focus"><span>Trọng tâm (không bắt buộc)</span><input class="input" name="focus" maxlength="300" placeholder="Ví dụ: tỷ lệ hủy đơn theo vùng, phát hiện dòng trùng"></label>
+            <button class="btn btn-primary" type="submit">${icon("sparkles")}<span>Tạo đề bằng AI</span></button></form>
+        ${thin.length ? `<p class="sub small">Ô đang chỉ có một câu: ${thin.slice(0, 8).map(([code, level]) => `${esc(skillName(code))} · ${TIER_NAMES[level]}`).join("; ")}${thin.length > 8 ? "…" : ""}</p>` : ""}</section>`;
+}
+
 async function contributionsPane() {
-    const items = await api(`/admin/contributions?status=${contributionFilter}`);
+    const [items, meta] = await Promise.all([api(`/admin/contributions?status=${contributionFilter}`), api("/contributions/meta").catch(() => null)]);
     const chips = CONTRIBUTION_FILTERS.map(([value, label]) => `<button type="button" class="adm-chip" data-act="ct-filter" data-status="${value}" aria-pressed="${value === contributionFilter}">${label}</button>`).join("");
-    const rows = items.map(item => `<li class="ct-row"><div class="ct-row-main"><div class="ct-meta">${statusPill(item.status)}<span class="ct-pill is-brand">${BANK_NAMES[item.bank]}</span><span class="ct-pill is-muted">${esc(skillName(item.skill_code))} · ${TIER_NAMES[item.level]}</span>${item.revision > 1 ? `<span class="ct-pill is-muted">Lần gửi ${item.revision}</span>` : ""}</div>
+    const rows = items.map(item => `<li class="ct-row"><div class="ct-row-main"><div class="ct-meta">${statusPill(item.status)}<span class="ct-pill is-brand">${BANK_NAMES[item.bank]}</span><span class="ct-pill is-muted">${esc(skillName(item.skill_code))} · ${TIER_NAMES[item.level]}</span>${item.ai_generated ? `<span class="ct-pill is-ai">${icon("sparkles")}AI soạn</span>` : ""}${item.revision > 1 ? `<span class="ct-pill is-muted">Lần gửi ${item.revision}</span>` : ""}</div>
             <strong>${esc(item.payload.topic || "")}</strong><span class="sub small">${esc(questionText(item).slice(0, 160))}</span><span class="sub small">Người viết: ${esc(item.author_name || "đã xóa tài khoản")} · ${fmtDateTime(item.submitted_at || item.updated_at)}</span></div>
             <button class="btn btn-secondary btn-sm" data-act="ct-open" data-id="${esc(item.contribution_id)}">Xem và duyệt</button></li>`).join("");
-    return `<p class="adm-note sub small">${icon("info")}<span>Câu đã qua kiểm tra tự động (đáp án mẫu đạt 100 trên bốn bộ dữ liệu, bài sai dưới 40 điểm, không trùng). Người duyệt đọc nội dung, đúng chuyên môn và cách hỏi. Không ai tự duyệt câu của mình.</span></p>
+    return `${meta ? aiDraftForm(meta) : ""}<p class="adm-note sub small">${icon("info")}<span>Câu đã qua kiểm tra tự động (đáp án mẫu đạt 100 trên bốn bộ dữ liệu, bài sai dưới 40 điểm, không trùng). Người duyệt đọc nội dung, đúng chuyên môn và cách hỏi. Không ai tự duyệt câu của mình.</span></p>
         <div class="adm-chips" role="group" aria-label="Lọc theo trạng thái">${chips}</div>${items.length ? `<ul class="ct-list">${rows}</ul>` : emptyView("Không có câu nào", "Câu ở trạng thái này sẽ hiện tại đây.")}`;
 }
 
@@ -256,7 +270,9 @@ function contributionModal(item) {
     const confirmed = item.review_checklist ? `<p class="sub small">${icon("check")} Người duyệt đã xác nhận ${item.review_checklist.items.length} mục kiểm tra lúc ${fmtDateTime(item.review_checklist.confirmed_at)}.</p>` : "";
     const retire = item.status === "APPROVED" ? `${confirmed}<div class="row"><span class="sub small">Đã xuất bản thành ${esc(item.published_item_id)}.</span><button class="btn btn-secondary btn-sm" data-act="ct-retire" data-id="${esc(item.contribution_id)}">Ngừng dùng câu này</button></div>` : "";
     openModal(`<div class="modal-head"><h2>Câu hỏi đóng góp</h2><button class="icon-btn" type="button" data-close-modal aria-label="Đóng">✕</button></div>
-        <div class="ct-review">${questionPreview(item)}${item.review_note ? alertBox("info", `<strong>Nhận xét trước:</strong> ${esc(item.review_note)}`) : ""}
+        <div class="ct-review">${item.ai_generated ? `<div class="ct-ai-note">${icon("sparkles")}<div><strong>Câu này do AI soạn.</strong> Hãy tự giải lại và đối chiếu đáp án mẫu trước khi duyệt.${item.ai_note?.rationale ? `<p class="sub small" data-no-i18n>${esc(item.ai_note.rationale)}</p>` : ""}${item.ai_note?.focus ? `<p class="sub small">Trọng tâm yêu cầu: <span data-no-i18n>${esc(item.ai_note.focus)}</span></p>` : ""}</div></div>` : ""}
+            ${item.bank === "EXAM" ? `<div class="ct-ai-review" id="ct-ai-review"><button class="btn btn-secondary btn-sm" type="button" data-act="ct-ai-review" data-id="${esc(item.contribution_id)}">${icon("sparkles")}<span>AI soát đề</span></button><span class="sub small">AI chỉ liệt kê điểm cần xem; quyết định thuộc về bạn.</span></div>` : ""}
+            ${questionPreview(item)}${item.review_note ? alertBox("info", `<strong>Nhận xét trước:</strong> ${esc(item.review_note)}`) : ""}
             <h3>Kiểm tra tự động</h3>${validationView(item.validation)}<h3>Lịch sử</h3>${eventsView(item.events)}${decision}${retire}</div>`, { wide: true });
 }
 
@@ -415,6 +431,14 @@ export async function renderAdmin(section = "") {
             },
             "ct-filter": async element => { contributionFilter = element.dataset.status; await drawPane(); },
             "ct-open": element => withBusy(element, async () => contributionModal(await api(`/admin/contributions/${element.dataset.id}`))),
+            "ct-ai-review": element => withBusy(element, async () => {
+                const box = document.getElementById("ct-ai-review");
+                const result = await api(`/admin/contributions/${element.dataset.id}/ai-review`, { method: "POST" });
+                const tones = { HIGH: "badge-bad", MEDIUM: "badge-warn", LOW: "badge-muted" };
+                const labels = { HIGH: "Nghiêm trọng", MEDIUM: "Cần xem", LOW: "Nhỏ" };
+                if (box) box.innerHTML = `<div class="ct-ai-result"><strong class="h-ic">${icon("sparkles")}<span>AI soát đề</span></strong>${result.summary ? `<p data-no-i18n>${esc(result.summary)}</p>` : ""}
+                    ${result.issues.length ? `<ul>${result.issues.map(issue => `<li><span class="badge ${tones[issue.severity]}">${labels[issue.severity]}</span> <strong data-no-i18n>${esc(issue.where)}</strong>: <span data-no-i18n>${esc(issue.text)}</span></li>`).join("")}</ul>` : `<p class="sub small">AI không thấy vấn đề nào. Bạn vẫn cần tự đọc và giải lại đề.</p>`}</div>`;
+            }),
             "ct-retire": async element => {
                 if (!(await confirmDialog("Ngừng dùng câu này?", "Câu sẽ không còn được chọn cho bài thi mới. Bài đã làm vẫn giữ nguyên câu và điểm.", { confirmLabel: "Ngừng dùng", danger: true }))) return;
                 await withBusy(element, async () => { await api(`/admin/contributions/${element.dataset.id}/retire`, { method: "POST", body: { note: "" } }); await refresh("Đã ngừng dùng câu hỏi."); });
@@ -446,6 +470,24 @@ export async function renderAdmin(section = "") {
             "knowledge-embed": element => withBusy(element, async () => { const result = await api("/assistant/admin/knowledge/embed", { method: "POST" }); await refresh(`Đã tạo vector cho ${result.embedded} đoạn.`); }),
         },
         forms: {
+            "ct-ai-draft": async form => {
+                const values = formData(form);
+                const button = form.querySelector('button[type="submit"]');
+                await withBusy(button, async () => {
+                    toast("AI đang soạn đề và hệ thống đang chạy kiểm tra. Có thể mất 1-3 phút.");
+                    const item = await api("/admin/contributions/ai-draft", { method: "POST", body: { skill_code: values.skill_code, level: Number(values.level), focus: values.focus || "" } });
+                    if (item.status === "SUBMITTED") {
+                        contributionFilter = "SUBMITTED";
+                        await refresh("AI đã soạn xong, câu hỏi qua kiểm tra tự động và đang chờ duyệt.");
+                        contributionModal(await api(`/admin/contributions/${item.contribution_id}`));
+                    } else {
+                        await refresh();
+                        openModal(`<div class="modal-head"><h2>Bản nháp AI chưa qua kiểm tra</h2><button class="icon-btn" type="button" data-close-modal aria-label="Đóng">✕</button></div>
+                            <div class="stack-sm"><p>AI đã thử ${item.ai_attempts?.length || 1} lần nhưng đáp án mẫu chưa qua kiểm tra tự động. Bản nháp được lưu trong mục Đóng góp câu hỏi của bạn để sửa tiếp hoặc xóa.</p>
+                            ${validationView(item.validation)}<div class="row"><a class="btn btn-primary" href="#/contribute/${esc(item.contribution_id)}">Mở bản nháp</a></div></div>`, { wide: true });
+                    }
+                });
+            },
             "ct-decide": async (form, event) => {
                 // Never default to approving: the pressed button must say what to do.
                 const decision = event?.submitter?.value;

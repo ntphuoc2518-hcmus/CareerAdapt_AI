@@ -21,6 +21,8 @@ from fastapi import HTTPException, status
 
 from backend import career_process, grading_queue
 from backend.ai_service.assessment_provider import is_enabled as ai_is_enabled
+from backend import ai_insights
+from backend.ai_regrade import make_regrader
 from backend.ai_service.llm_grader import grade_submission_orchestrator
 from backend.api.submissions import _after_grading, _store_answers
 from backend.clock import utcnow
@@ -411,7 +413,7 @@ def _run_grading(user_id: uuid.UUID, attempt: dict, fault_injection: Optional[st
             _store_answers(submission_id, task_id, answers, "", now.isoformat(), known={question["question_id"] for question in questions})
     assessment = grade_submission_orchestrator(
         submission_id=submission_id, user_id=user_id, task_id=task_id, mode="ASSESSMENT", fault_injection=fault_injection, task_snapshot=copy.deepcopy(task),
-        declared_tool="Không áp dụng", answers=answers, exam={"blueprint": blueprint, "verifier": verify_exam(questions, answers)},
+        declared_tool="Không áp dụng", answers=answers, exam={"blueprint": blueprint, "verifier": verify_exam(questions, answers, **({"regrade": make_regrader(user_id)} if ai_insights.available() else {}))},
     )
     with store.user_scope(user_id):
         _after_grading(user_id, assessment)
@@ -435,6 +437,9 @@ def _ai_view(record: dict, question_id: str) -> Optional[dict]:
 
 
 def _explain_case(case: dict) -> str:
+    if case["passed"] and str(case.get("actual_summary") or "").startswith("AI đối chiếu đáp án"):
+        # 6.6: the rules missed it; the AI confirmed it against the answer key with a quote from the answer.
+        return f"Đúng (AI chấm lại theo đáp án): {case['description']}. {case['actual_summary']}"
     if case["passed"]:
         return f"Đúng: {case['description']}."
     if case["failure_code"] == "BLANK_ANSWER":

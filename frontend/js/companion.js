@@ -96,6 +96,12 @@ const MOMENTS = [
         asks: [{ question: title => `Gợi ý hướng làm bài thực hành “${title}” theo từng bước, không đưa đáp án hoàn chỉnh.`, label: "Gợi ý hướng làm", icon: "sparkles" }],
     },
     {
+        // 6.5: at the end of the course. The card only exists when the server says the final assessment passed.
+        id: "final-complete", route: /^\/plan\/[a-z]+\/roadmap\/final\/result\//, target: "#view .jr-congrats", mood: "celebrate", about: () => "Hoàn thành khóa học",
+        text: () => "Chúc mừng bạn đã hoàn thành khóa học! Bên dưới là tổng kết toàn bộ kế hoạch Career Adapt của bạn. Muốn mình tóm tắt hành trình và gợi ý bước tiếp theo?",
+        asks: [{ task: "journey_report", label: "Tổng hợp hành trình của tôi", icon: "route" }, { question: () => "Tôi đã hoàn thành lộ trình và đạt bài đánh giá tổng hợp. Tôi nên làm gì tiếp theo để sẵn sàng ứng tuyển vị trí trong JD?", label: "Bước tiếp theo sau khóa học", icon: "target" }],
+    },
+    {
         id: "profile-goals", route: /^\/profile$/, target: "#pf-panel-goals:not([hidden])", mood: "happy", about: heading,
         text: () => "Muốn mình gợi ý số giờ học mỗi tuần để theo kịp lộ trình?",
         asks: [{ question: () => "Dựa trên lộ trình và tiến độ học của tôi, mỗi tuần tôi nên dành bao nhiêu giờ học để kịp lịch?", label: "Gợi ý số giờ học", icon: "calendar" }],
@@ -231,7 +237,7 @@ function launchFrom(element) {
 }
 
 /* 5.65: the kind of help the bubble offers, shown as a small tag. Plain words, no praise the page cannot back up. */
-const MOODS = { happy: "Gợi ý", encouraging: "Hỗ trợ", proud: "Tổng kết" };
+const MOODS = { happy: "Gợi ý", encouraging: "Hỗ trợ", proud: "Tổng kết", celebrate: "Chúc mừng" };
 const MIN_RESUME_MS = 12000; // after the learner reads, hovers or comes back to the tab, at least this long is left
 
 function arrive(moment, target) {

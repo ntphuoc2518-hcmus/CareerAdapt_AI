@@ -3,7 +3,8 @@
 It opens only when every lesson of the roadmap has passed its completion check. The form takes one
 practical task per JD skill from the Career Adapt exam bank, at the difficulty of the level the JD
 asks for, preferring the dataset variant the learner has not seen. Grading is the exam's test-case
-engine; nothing is graded by AI. The verdict is not the total alone: it needs the total, every core
+engine; since 6.6 the AI may confirm written criteria the rules missed, against the answer key and
+with a quote that must exist in the answer (backend/ai_regrade.py), never lowering a mark. The verdict is not the total alone: it needs the total, every core
 skill at its JD level, enough of the JD's weight met, no blank task and no critical error.
 
 The result is stored as skill evidence. A level can rise from it but never drops because of it.
@@ -267,8 +268,13 @@ def _answers(attempt_id: str) -> dict[str, str]:
 
 
 def evaluate(questions: list[dict], answers: dict[str, str]) -> dict:
-    """The verdict from the test cases alone, with each rule shown separately."""
-    verifier = verify_exam(questions, answers)
+    """The verdict from the test cases, with each rule shown separately. 6.6: written criteria the rules missed may be
+    confirmed by the AI against the answer key (backend/ai_regrade.py); it never lowers a mark."""
+    from backend import ai_insights
+    from backend.ai_regrade import make_regrader
+
+    # The AI hook is passed only when an AI is configured; without it the call is exactly the rule grading.
+    verifier = verify_exam(questions, answers, **({"regrade": make_regrader()} if ai_insights.available() else {}))
     skills, total = [], 0.0
     blank, critical = [], [gate for gate, hit in verifier["critical"].items() if hit]
     for question in questions:
@@ -347,6 +353,43 @@ def _apply_final(user_id: uuid.UUID, attempt: dict, result: dict) -> None:
                             version=BANK_VERSION, meta={"attempt_id": attempt["attempt_id"], "passed": result["passed"]})
 
 
+def journey(user_id: uuid.UUID, attempt: dict) -> dict:
+    """6.5: the whole Career Adapt plan in one place, shown with the congratulations at the end of the course.
+
+    Every figure is read from stored records of the current run (nothing is estimated or made up): the JD target,
+    when the run began and when this assessment was handed in, the entry exam score next to this one, how many
+    times the roadmap was planned, the lesson checks and practice done, and which final attempt this was.
+    """
+    from backend import career_process
+    from backend.exam_service import _attempt_for
+
+    key = _key(user_id)
+    run = career_process.active_run(user_id)
+    roadmap = store.roadmaps.get(user_id, {})
+    target = roadmap.get("target") or {}
+    entry_score = None
+    if run:
+        first = _attempt_for(run["run_id"])
+        if first and first.get("status") == "GRADED" and first.get("submission_id"):
+            entry_score = (store.assessments.get(uuid.UUID(first["submission_id"])) or {}).get("final_score")
+    started = (run or {}).get("created_at") or roadmap.get("created_at")
+    finished = attempt.get("submitted_at")
+    days = None
+    if started and finished:
+        days = max(1, (datetime.fromisoformat(finished).date() - datetime.fromisoformat(started).date()).days + 1)
+    checks = store.db.query("SELECT status FROM micro_assessments WHERE user_id = ? AND status IN ('PASSED', 'FAILED') AND json_extract(payload, '$.kind') = 'LESSON_CHECK'", (key,))
+    practice = store.db.one("SELECT COUNT(*) AS n FROM practice_attempts WHERE user_id = ? AND archived_by_run IS NULL", (key,))
+    plans = store.db.one("SELECT COUNT(*) AS n FROM roadmap_versions WHERE user_id = ? AND archived_by_run IS NULL", (key,))
+    finals = store.db.query("SELECT attempt_id FROM final_attempts WHERE user_id = ? AND archived_by_run IS NULL AND status = 'GRADED' AND submitted_at <= ?", (key, finished or ""))
+    return {
+        "jd_name": target.get("name"), "employer": target.get("employer"), "started_at": started, "finished_at": finished, "days": days,
+        "entry_score": entry_score, "final_score": (attempt["payload"].get("result") or {}).get("score"),
+        "roadmap_plans": int((plans or {}).get("n") or 0), "weeks_planned": (roadmap.get("schedule") or {}).get("total_weeks_needed"),
+        "lesson_checks_done": len(checks), "lesson_checks_passed": sum(1 for row in checks if row["status"] == "PASSED"),
+        "practice_attempts": int((practice or {}).get("n") or 0), "final_attempt_number": max(1, len(finals)),
+    }
+
+
 def review(user_id: uuid.UUID, attempt_id: str) -> dict:
     """A graded attempt with every task, its marks and the reasons, plus the completion summary."""
     from backend.exam_service import _dataset_view, _explain_case, _workspace
@@ -400,5 +443,7 @@ def review(user_id: uuid.UUID, attempt_id: str) -> dict:
             "lessons_total": len(states), "levels_at_roadmap_start": attempt["payload"].get("levels_at_roadmap_start", {}),
             "remaining_gaps": remaining, "weak_lessons": weak_lessons,
         },
+        # 6.5: the end-of-course overview of the whole plan, only once the course is completed (the attempt passed).
+        "journey": journey(user_id, attempt) if result["passed"] else None,
         "retake_at": None if result["passed"] else (datetime.fromisoformat(attempt["submitted_at"]) + timedelta(hours=RETAKE_HOURS)).isoformat(),
     }

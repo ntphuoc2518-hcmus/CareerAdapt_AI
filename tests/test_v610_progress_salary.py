@@ -109,11 +109,14 @@ def test_the_reviewed_salary_file_is_valid_and_every_posting_has_a_source():
     assert len(data["companies"]) >= 10
     for company in data["companies"]:
         for posting in company["postings"]:
-            assert posting["url"].startswith("https://") and posting["checked_at"] and 0 < posting["salary_min"] <= posting["salary_max"]
+            # 6.3: one side of the range may be missing ("Từ 25 triệu", "Tới 20 triệu"), never both.
+            given = [value for value in (posting["salary_min"], posting["salary_max"]) if value is not None]
+            assert posting["url"].startswith("https://") and posting["checked_at"] and given and all(value > 0 for value in given)
+            assert len(given) == 1 or posting["salary_min"] <= posting["salary_max"]
     view = client.get("/api/v1/career-process/salary", headers=STUDENT).json()
     assert view["companies"]["company_count"] == len(data["companies"]) and view["market"]["source"]["url"].startswith("https://")
     first = view["companies"]["companies"][0]
-    assert first["salary_max"] == max(company["salary_max"] for company in view["companies"]["companies"])
+    assert first["salary_max"] == max(company["salary_max"] for company in view["companies"]["companies"] if company["has_vnd"])
     assert {"source_label", "source_kind", "expired"} <= set(first["postings"][0])
 
 
@@ -150,3 +153,27 @@ def test_the_router_opens_every_plan_section():
     assert "salary" in sections
     for section in sections:
         assert f"|{section}|" in f"|{route.strip('()')}|", section
+
+
+def test_one_sided_and_usd_figures_are_kept_as_stated():
+    """6.3: "Từ 25 triệu", "Tới 20 triệu" and "Tới 2,000 USD" are stored as the postings state them; USD is never converted."""
+    view = salary_companies.view()
+    by_id = {company["company_id"]: company for company in view["companies"]}
+    assert by_id["an-viet-long"]["range_text"] == "Từ 25 triệu" and by_id["an-viet-long"]["salary_max"] == 25
+    assert by_id["hpt"]["range_text"] == "Tới 20 triệu" and by_id["hpt"]["salary_min"] == 20
+    usd = by_id["insight-data"]
+    assert usd["has_vnd"] is False and usd["salary_min"] is None and usd["postings"][0]["unit"] == "USD/tháng"
+    assert view["companies"][-1]["has_vnd"] is False  # USD-only companies are listed after the VND ones
+    assert view["salary_max"] == max(company["salary_max"] for company in view["companies"] if company["has_vnd"])
+    assert "Hồ Chí Minh" in by_id["finpros"]["cities"] and "Hà Nội" in by_id["finpros"]["cities"]
+    assert sum(1 for company in view["companies"] if "Hồ Chí Minh" in company["cities"]) >= 8
+
+
+def test_a_posting_without_any_salary_or_with_a_reversed_range_is_refused():
+    base = json.loads((ROOT / "data/salary_companies_v1.json").read_text(encoding="utf-8"))
+    for broken in ({"salary_min": None, "salary_max": None}, {"salary_min": 30, "salary_max": 20}, {"currency": "EUR"}):
+        data = json.loads(json.dumps(base))
+        data["companies"][0]["postings"][0].update(broken)
+        with pytest.raises(Exception) as caught:
+            salary_companies.validate(data)
+        assert getattr(caught.value, "status_code", None) == 422, broken

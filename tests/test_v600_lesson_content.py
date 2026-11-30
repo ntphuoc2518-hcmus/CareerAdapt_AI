@@ -98,7 +98,8 @@ def test_a_draft_checks_every_link_and_stays_hidden_until_approved(ai):
 def test_the_ai_only_receives_the_lessons_catalogue_fields(ai):
     lesson = a_lesson()
     generate(lesson)
-    sent = ai["inputs"][0]
+    # 6.6: building the roadmap may call the AI too (roadmap_ai); this test is about the lesson-content call.
+    sent = next(payload for payload in ai["inputs"] if isinstance(payload, dict) and "lesson_title" in payload)
     assert set(sent) == {"lesson_title", "skill", "target_level", "estimated_hours", "learning_objectives", "learning_outcome", "existing_resources"}
     assert str(STUDENT_ID) not in str(sent)
 

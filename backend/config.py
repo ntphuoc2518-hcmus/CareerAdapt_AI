@@ -17,7 +17,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 
 # Application Settings
 APP_NAME = "CareerAdapt AI"
-APP_VERSION = "6.2.1"
+APP_VERSION = "6.7.0"
 DEBUG = os.getenv("CAREERADAPT_DEBUG", "False").lower() == "true"
 PORT = int(os.getenv("PORT", "8000"))
 HOST = os.getenv("HOST", "127.0.0.1")

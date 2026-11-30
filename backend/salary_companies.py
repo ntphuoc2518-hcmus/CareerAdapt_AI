@@ -24,6 +24,20 @@ KEY = "salary_companies"
 MAX_COMPANIES = 200
 MAX_POSTINGS = 30
 SOURCE_KINDS = {"JOB_POSTING": "Tin tuyển dụng", "SALARY_REPORT": "Báo cáo lương", "SALARY_SURVEY": "Khảo sát lương"}
+# 6.3: VND figures are in million VND per month; a USD figure is kept in USD per month as the posting states it.
+CURRENCIES = {"VND": ("triệu", "triệu đồng/tháng", 1000), "USD": ("USD", "USD/tháng", 100000)}
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def stated(low: Any, high: Any, currency: str) -> str:
+    """The range in words, as a posting would say it: "15 - 25 triệu", "Từ 25 triệu", "Tới 2000 USD"."""
+    unit = CURRENCIES[currency][0]
+    if low is not None and high is not None:
+        return f"{low:g} - {high:g} {unit}" if low != high else f"{low:g} {unit}"
+    return f"Từ {low:g} {unit}" if low is not None else f"Tới {high:g} {unit}"
 
 
 def _date(value: Any) -> Optional[str]:
@@ -66,16 +80,21 @@ def validate(data: Any) -> dict:
         clean = []
         for posting in postings:
             low, high = posting.get("salary_min"), posting.get("salary_max")
-            if not all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in (low, high)) or not 0 < low <= high <= 1000:
-                fail(f"{name}: khoảng lương phải là số, 0 < tối thiểu ≤ tối đa (đơn vị triệu đồng/tháng).")
+            currency = posting.get("currency") or "VND"
+            if currency not in CURRENCIES:
+                fail(f"{name}: đơn vị tiền không hợp lệ: {currency}.")
+            given = [value for value in (low, high) if value is not None]
+            # 6.3: one side may be missing ("Từ 25 triệu", "Tới 20 triệu"), never both.
+            if not given or not all(_number(value) and 0 < value <= CURRENCIES[currency][2] for value in given) or (len(given) == 2 and low > high):
+                fail(f"{name}: khoảng lương phải có ít nhất một mức là số dương, tối thiểu ≤ tối đa (triệu đồng/tháng hoặc USD/tháng).")
             if not str(posting.get("title", "")).strip():
                 fail(f"{name}: mỗi vị trí cần tên.")
             if posting.get("source_id") not in sources:
                 fail(f"{name}: vị trí '{posting.get('title')}' trỏ tới nguồn không có.")
             if not re.fullmatch(r"https://\S+", str(posting.get("url", ""))) or not _date(posting.get("checked_at")):
                 fail(f"{name}: vị trí '{posting.get('title')}' cần liên kết tin gốc https và ngày kiểm tra.")
-            clean.append({"title": str(posting["title"]).strip()[:200], "salary_min": low, "salary_max": high,
-                          "salary_text": str(posting.get("salary_text") or f"{low:g} - {high:g} triệu")[:60], "city": str(posting.get("city", "")).strip()[:60],
+            clean.append({"title": str(posting["title"]).strip()[:200], "salary_min": low, "salary_max": high, "currency": currency,
+                          "salary_text": str(posting.get("salary_text") or stated(low, high, currency))[:60], "city": str(posting.get("city", "")).strip()[:60],
                           "experience": str(posting.get("experience", "")).strip()[:60], "deadline": _date(posting.get("deadline")),
                           "url": posting["url"], "source_id": posting["source_id"], "checked_at": _date(posting["checked_at"])})
         companies.append({"company_id": cid, "name": name[:200], "postings": clean})
@@ -103,16 +122,29 @@ def view() -> dict:
     today = utcnow().date().isoformat()
     companies = []
     for company in data["companies"]:
-        postings = [{**posting, "expired": bool(posting.get("deadline") and posting["deadline"] < today),
+        postings = [{**posting, "currency": posting.get("currency") or "VND", "unit": CURRENCIES[posting.get("currency") or "VND"][1],
+                     "expired": bool(posting.get("deadline") and posting["deadline"] < today),
                      "source_label": sources[posting["source_id"]]["label"], "source_kind": SOURCE_KINDS[sources[posting["source_id"]]["kind"]]} for posting in company["postings"]]
-        cities = sorted({posting["city"] for posting in postings if posting["city"]})
+        # A posting may name several cities ("Hồ Chí Minh, Hà Nội"); each one counts for the city filter.
+        cities = sorted({city.strip() for posting in postings for city in posting["city"].split(",") if city.strip()})
+        # Ranges and bars use the VND figures only; a one-sided figure counts at the side it states.
+        vnd = [posting for posting in postings if posting["currency"] == "VND"]
+        lows = [posting["salary_min"] if posting["salary_min"] is not None else posting["salary_max"] for posting in vnd]
+        highs = [posting["salary_max"] if posting["salary_max"] is not None else posting["salary_min"] for posting in vnd]
+        low, high = (min(lows), max(highs)) if vnd else (None, None)
+        if len(postings) == 1:
+            range_text = postings[0]["salary_text"]
+        elif vnd:
+            range_text = stated(low, high, "VND")
+        else:
+            range_text = " · ".join(posting["salary_text"] for posting in postings)
         companies.append({"company_id": company["company_id"], "name": company["name"], "cities": cities, "postings": postings,
-                          "salary_min": min(posting["salary_min"] for posting in postings), "salary_max": max(posting["salary_max"] for posting in postings)})
-    companies.sort(key=lambda item: (-item["salary_max"], item["name"]))
-    all_postings = [posting for company in companies for posting in company["postings"]]
+                          "salary_min": low, "salary_max": high, "range_text": range_text, "has_vnd": bool(vnd)})
+    companies.sort(key=lambda item: (not item["has_vnd"], -(item["salary_max"] or 0), item["name"]))
     return {"unit": data["unit"], "scope_note": data["scope_note"], "sources": data["sources"], "companies": companies,
             "cities": sorted({city for company in companies for city in company["cities"]}),
-            "posting_count": len(all_postings), "company_count": len(companies),
-            "salary_min": min((posting["salary_min"] for posting in all_postings), default=None),
-            "salary_max": max((posting["salary_max"] for posting in all_postings), default=None),
-            "checked_at": max((posting["checked_at"] for posting in all_postings), default=None)}
+            "company_count": len(companies),
+            "posting_count": sum(len(company["postings"]) for company in companies),
+            "salary_min": min((company["salary_min"] for company in companies if company["has_vnd"]), default=None),
+            "salary_max": max((company["salary_max"] for company in companies if company["has_vnd"]), default=None),
+            "checked_at": max((posting["checked_at"] for company in companies for posting in company["postings"]), default=None)}

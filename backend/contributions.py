@@ -12,8 +12,9 @@ then the system checks it mechanically before a person ever reads it:
 * no existing or pending question has the same text, and near duplicates are listed for the reviewer.
 
 A submitted question is published only when a reviewer who is not its author approves it. Approved exam
-questions go to ``exam_bank_items``; the seed file is never edited. Nothing here writes questions with AI:
-the system only checks what a person wrote.
+questions go to ``exam_bank_items``; the seed file is never edited. 6.7: an administrator may ask the AI for a
+draft (backend/exam_ai.py). It goes through the same automatic check and review; the reviewer confirms one more
+point for it (they solved it themselves), and since the AI wrote it, the administrator who asked may review it.
 
 English (5.36): the expert may add an English version of every text a learner reads. It is checked for
 completeness and leftover Vietnamese, read by the reviewer, and served from the database once approved.
@@ -84,6 +85,7 @@ REVIEW_CHECKLIST = (
     ("safe", "Đề không lộ đáp án, không chứa thông tin cá nhân hay nội dung không phù hợp."),
 )
 ENGLISH_CHECK = ("english", "Bản tiếng Anh cùng nghĩa với bản tiếng Việt và không lộ thêm gợi ý.")
+AI_CHECK = ("ai_solved", "Đề do AI soạn: tôi đã tự giải lại, đối chiếu đáp án mẫu với dữ liệu và sửa chỗ chưa ổn trước khi duyệt.")
 
 
 def _now() -> str:
@@ -345,10 +347,18 @@ def _english_report(bank: str, payload: dict) -> tuple[list[str], list[str], dic
     return errors, [], {**summary, "complete": not errors}
 
 
-def review_items(bank: str, payload: dict) -> list[dict]:
+def _ai_event(contribution_id: Optional[str]) -> Optional[dict]:
+    if not contribution_id:
+        return None
+    return store.db.one("SELECT actor_id, note, created_at FROM contribution_events WHERE contribution_id = ? AND action = 'AI_GENERATED'", (contribution_id,))
+
+
+def review_items(bank: str, payload: dict, contribution_id: Optional[str] = None) -> list[dict]:
     items = list(REVIEW_CHECKLIST)
     if any(field["en"] for field in english_fields(bank, payload)):
         items.append(ENGLISH_CHECK)
+    if _ai_event(contribution_id):
+        items.append(AI_CHECK)
     return [{"key": key, "label": label} for key, label in items]
 
 
@@ -514,9 +524,16 @@ def view(row: dict, for_reviewer: bool = False) -> dict:
                                      "published_item_id", "created_at", "updated_at", "submitted_at", "decided_at")}
     out.update(payload=json.loads(row["payload"]), validation=json.loads(row["validation"]) if row["validation"] else None,
                events=[{**event, "actor_id": None if not for_reviewer else event["actor_id"]} for event in events], is_mine=False)
+    ai = _ai_event(row["contribution_id"])
+    out["ai_generated"] = bool(ai)
+    if ai and for_reviewer:
+        try:
+            out["ai_note"] = json.loads(ai["note"] or "{}")
+        except json.JSONDecodeError:
+            out["ai_note"] = None
     if for_reviewer:
         out["author_id"] = row["author_id"]
-        out["review_items"] = review_items(row["bank"], out["payload"])
+        out["review_items"] = review_items(row["bank"], out["payload"], row["contribution_id"])
         out["review_checklist"] = json.loads(row["review_checklist"]) if row.get("review_checklist") else None
     return out
 
@@ -640,6 +657,7 @@ def delete(user, contribution_id: str) -> None:
     if row["status"] not in ("DRAFT", "CHANGES_REQUESTED", "REJECTED"):
         raise HTTPException(status_code=409, detail="Không xóa được câu đang chờ duyệt hoặc đã xuất bản.")
     store.db.execute("DELETE FROM question_contributions WHERE contribution_id = ?", (contribution_id,))
+    store.db.execute("DELETE FROM ai_insights WHERE kind = 'QUESTION_REVIEW' AND subject = ?", (contribution_id,))
 
 
 def mine(user) -> list[dict]:
@@ -663,8 +681,9 @@ def decide(admin, contribution_id: str, decision: str, note: str, checklist: Opt
     row = _row(contribution_id)
     if row["status"] != "SUBMITTED":
         raise HTTPException(status_code=409, detail="Câu này không chờ duyệt.")
-    if row["author_id"] == _key(admin.user_id):
-        # Four eyes: nobody approves or rejects their own question.
+    if row["author_id"] == _key(admin.user_id) and not _ai_event(contribution_id):
+        # Four eyes: nobody approves or rejects their own question. An AI draft was written by the AI, not by the
+        # administrator who asked for it; they review it with the extra checklist point (6.7).
         raise HTTPException(status_code=403, detail="Người viết không tự duyệt câu của mình. Hãy nhờ một quản trị viên khác.")
     if decision in ("REQUEST_CHANGES", "REJECT") and len(note.strip()) < 10:
         raise HTTPException(status_code=422, detail="Hãy ghi lý do (ít nhất 10 ký tự) để người viết biết cần sửa gì.")
@@ -677,7 +696,7 @@ def decide(admin, contribution_id: str, decision: str, note: str, checklist: Opt
             _event(contribution_id, admin.user_id, new_status, note.strip())
         return view(_row(contribution_id), for_reviewer=True)
     payload = json.loads(row["payload"])
-    items = review_items(row["bank"], payload)
+    items = review_items(row["bank"], payload, contribution_id)
     unconfirmed = [item["label"] for item in items if (checklist or {}).get(item["key"]) is not True]
     if unconfirmed:
         # The automatic check proves the reference answer passes the cases; whether the question is right is a person's call.

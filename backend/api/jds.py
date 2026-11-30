@@ -250,6 +250,35 @@ def jd_version(jd_id: str, version: int, current_user: AuthenticatedUser = Depen
     return _view(jd, row, include_text=jd["origin"] == "USER" or current_user.role == "admin")
 
 
+def _readable(jd_id: str, version: int, current_user: AuthenticatedUser) -> tuple[dict, dict]:
+    jd = _jd_row(jd_id)
+    row = _version_row(jd_id, version)
+    if not _can_read(jd, row, current_user):
+        if jd["origin"] == "USER":
+            store.log_security_event(current_user.user_id, "JD_ACCESS_DENIED", jd_id)
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiên bản JD.")
+    return jd, row
+
+
+@router.get("/jds/{jd_id}/versions/{version}/ai-analysis")
+def jd_ai_analysis(jd_id: str, version: int, current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.6: bản tóm tắt JD do AI viết (đã kiểm tra trích dẫn), nếu đã có."""
+    from backend import ai_insights, jd_ai
+
+    jd, row = _readable(jd_id, version, current_user)
+    found = jd_ai.analysis(jd, row)
+    return {"status": "READY", "analysis": found} if found else {"status": "NONE", "ai_available": ai_insights.available()}
+
+
+@router.post("/jds/{jd_id}/versions/{version}/ai-analysis")
+def jd_ai_analyze(jd_id: str, version: int, current_user: AuthenticatedUser = Depends(get_current_user)):
+    """6.6: nhờ AI phân tích và tóm tắt JD. Mỗi phiên bản JD chỉ gọi AI một lần; kết quả được lưu lại."""
+    from backend import jd_ai
+
+    jd, row = _readable(jd_id, version, current_user)
+    return {"status": "READY", "analysis": jd_ai.analyze(jd, row, _requirements(jd_id, version), current_user.user_id)}
+
+
 @router.delete("/jds/{jd_id}")
 def delete_my_jd(jd_id: str, current_user: AuthenticatedUser = Depends(get_current_user)):
     """Xóa JD đã nhập. Mục tiêu đã xác nhận vẫn giữ bản sao yêu cầu đã chuẩn hóa."""
@@ -259,6 +288,8 @@ def delete_my_jd(jd_id: str, current_user: AuthenticatedUser = Depends(get_curre
     with store.db.transaction():
         for table in ("jd_requirements", "jd_versions", "job_descriptions"):
             store.db.execute(f"DELETE FROM {table} WHERE jd_id = ?", (jd_id,))
+        # 6.6: the AI summary of a deleted JD goes with it.
+        store.db.execute("DELETE FROM ai_insights WHERE kind = 'JD_ANALYSIS' AND scope = ? AND subject LIKE ?", (str(current_user.user_id), f"{jd_id}@%"))
     store.add_history_event(current_user.user_id, "JD_DELETED", f"Xóa JD đã nhập: {jd['title']}")
     return {"message": "Đã xóa JD.", "jd_id": jd_id}
 

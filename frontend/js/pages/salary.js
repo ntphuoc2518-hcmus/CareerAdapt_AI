@@ -20,13 +20,15 @@ function marketCard(market) {
 }
 
 function companyCard(company, scale) {
-    const left = (100 * company.salary_min) / scale;
-    const width = Math.max(2, (100 * (company.salary_max - company.salary_min)) / scale);
+    // 6.3: a one-sided figure (from X, or up to X) draws a short mark at the side it states; a USD-only
+    // company has no bar, since its figure is not converted.
+    const left = company.has_vnd ? (100 * company.salary_min) / scale : 0;
+    const width = company.has_vnd ? Math.max(2, (100 * (company.salary_max - company.salary_min)) / scale) : 0;
     const open = company.postings.filter(posting => !posting.expired).length;
     return `<li><button type="button" class="sal-company" data-act="sal-open" data-id="${esc(company.company_id)}">
         <span class="sal-company-main"><strong data-no-i18n>${esc(company.name)}</strong>
             <span class="sal-company-meta"><span class="jr-chip">${icon("dashboard")}${company.postings.length} vị trí</span>${company.cities.map(city => `<span class="jr-chip" data-no-i18n>${esc(city)}</span>`).join("")}${open < company.postings.length ? `<span class="jr-chip">${company.postings.length - open} tin đã hết hạn</span>` : ""}</span></span>
-        <span class="sal-company-range"><b>${range(company.salary_min, company.salary_max)} triệu</b><span class="sal-range" aria-hidden="true"><i style="left:${left}%;width:${width}%"></i></span></span>
+        <span class="sal-company-range"><b data-no-i18n>${esc(company.range_text)}</b>${company.has_vnd ? `<span class="sal-range" aria-hidden="true"><i style="left:${left}%;width:${width}%"></i></span>` : `<small class="sub">Lương ghi bằng USD, không quy đổi</small>`}</span>
         <span class="sal-company-go">${icon("arrow")}</span></button></li>`;
 }
 
@@ -34,8 +36,8 @@ function companyDetail(company, data) {
     const posting = item => `<li class="sal-posting ${item.expired ? "is-expired" : ""}"><div class="sal-posting-main"><strong data-no-i18n>${esc(item.title)}</strong>
             <span class="sal-company-meta">${item.city ? `<span class="jr-chip" data-no-i18n>${icon("dashboard")}${esc(item.city)}</span>` : ""}${item.experience ? `<span class="jr-chip">${icon("clock")}Kinh nghiệm: <span data-no-i18n>${esc(item.experience)}</span></span>` : ""}${item.deadline ? `<span class="jr-chip">${icon("calendar")}${item.expired ? "Đã hết hạn" : "Hạn ứng tuyển"} ${fmtDate(item.deadline)}</span>` : ""}</span>
             <span class="sub small">${esc(item.source_kind)} · <span data-no-i18n>${esc(item.source_label)}</span> · kiểm tra ${fmtDate(item.checked_at)}</span></div>
-        <div class="sal-posting-side"><b>${esc(item.salary_text)}</b><small>${esc(data.unit)}</small><a class="btn btn-secondary btn-sm" href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer nofollow">${icon("link")}<span>Xem tin gốc</span></a></div></li>`;
-    openModal(`<div class="drawer-head"><div class="card-title">${tile("growth", "brand")}<div><h2 data-no-i18n>${esc(company.name)}</h2><p class="sub small">${company.postings.length} vị trí về dữ liệu · ${range(company.salary_min, company.salary_max)} triệu đồng/tháng</p></div></div>
+        <div class="sal-posting-side"><b data-no-i18n>${esc(item.salary_text)}</b><small>${esc(item.unit || data.unit)}</small><a class="btn btn-secondary btn-sm" href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer nofollow">${icon("link")}<span>Xem tin gốc</span></a></div></li>`;
+    openModal(`<div class="drawer-head"><div class="card-title">${tile("growth", "brand")}<div><h2 data-no-i18n>${esc(company.name)}</h2><p class="sub small">${company.postings.length} vị trí về dữ liệu · <span data-no-i18n>${esc(company.range_text)}</span></p></div></div>
             <button class="icon-btn" type="button" data-close-modal aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <ul class="sal-postings">${company.postings.map(posting).join("")}</ul>
         <p class="sal-note">${icon("info")}<span>${esc(data.scope_note)}</span></p>
@@ -45,8 +47,10 @@ function companyDetail(company, data) {
 function listView(data) {
     const query = filters.query.trim().toLowerCase();
     let shown = data.companies.filter(company => (!filters.city || company.cities.includes(filters.city)) && (!query || company.name.toLowerCase().includes(query) || company.postings.some(posting => posting.title.toLowerCase().includes(query))));
-    shown = [...shown].sort(filters.sort === "name" ? (a, b) => a.name.localeCompare(b.name, "vi") : filters.sort === "low" ? (a, b) => a.salary_min - b.salary_min : (a, b) => b.salary_max - a.salary_max);
-    const scale = Math.max(...data.companies.map(company => company.salary_max), 1);
+    // Companies with VND figures are ordered by them; USD-only companies come last in every order but the name one.
+    const usdLast = compare => (a, b) => (a.has_vnd === b.has_vnd ? compare(a, b) : a.has_vnd ? -1 : 1);
+    shown = [...shown].sort(filters.sort === "name" ? (a, b) => a.name.localeCompare(b.name, "vi") : filters.sort === "low" ? usdLast((a, b) => a.salary_min - b.salary_min) : usdLast((a, b) => b.salary_max - a.salary_max));
+    const scale = Math.max(...data.companies.filter(company => company.has_vnd).map(company => company.salary_max), 1);
     return shown.length ? `<ul class="sal-companies">${shown.map(company => companyCard(company, scale)).join("")}</ul>` : `<p class="sub">Không có công ty phù hợp với bộ lọc.</p>`;
 }
 

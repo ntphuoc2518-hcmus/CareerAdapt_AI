@@ -2,6 +2,7 @@
 import { api, alertBox, emptyView, esc, fmtDate, LEVEL_NAMES, register, REQUIREMENT_TYPES, safeUrl, setView, skillName, statusBadge, toast } from "../core.js";
 import { guide, mountGuide } from "../guide.js";
 import { icon } from "../icons.js";
+import { mountJdAnalysis } from "../jd-ai.js";
 
 const confidenceBadge = value => `<span class="badge ${value >= 0.85 ? "badge-good" : value >= 0.7 ? "" : "badge-warn"}" title="Độ tin cậy của phép ánh xạ">${Math.round(value * 100)}%</span>`;
 
@@ -146,6 +147,7 @@ export async function renderJdReview(id, version, { flow = false } = {}) {
             <dl class="facts small">${facts.map(([label, value]) => `<div><dt class="sub">${label}</dt><dd><strong>${esc(value)}</strong></dd></div>`).join("")}</dl>
             ${jd.experience_statements?.length ? `<p class="small" style="margin-top:10px"><span class="sub">Kinh nghiệm JD nêu:</span> ${esc(jd.experience_statements.join("; "))}</p>` : ""}
             ${jd.preview ? `<details style="margin-top:10px"><summary class="small">Xem nội dung đã trích xuất${jd.file_name ? ` từ ${esc(jd.file_name)}` : ""}</summary><pre class="code">${esc(jd.preview)}</pre></details>` : ""}</section>
+        ${library || blocked ? "" : `<section class="card jd-ai" id="jd-ai" aria-live="polite"></section>`}
         ${library ? fitTable(declaredFit(measurable, declared)) : ""}
         <section class="card"><div class="card-head"><div><h2>${library ? "Yêu cầu đã chuẩn hóa" : "Kiểm tra và chỉnh sửa yêu cầu"}</h2><p class="sub">${library ? "Phiên bản đã duyệt, không chỉnh sửa." : `${jd.needs_confirmation_count} yêu cầu cần bạn xác nhận. Mức và trọng số lấy từ cấu hình đã duyệt, không suy từ câu chữ JD.`}</p></div></div>${body}</section>
         ${blocked ? "" : `<section class="card"><form data-form="confirm" class="stack">
@@ -153,6 +155,8 @@ export async function renderJdReview(id, version, { flow = false } = {}) {
             ${jd.scope_status === "UNCERTAIN" ? '<label class="check"><input type="checkbox" name="confirm_scope"> Tôi xác nhận đây là JD Data Analyst</label>' : ""}
             <div class="row"><button class="btn btn-primary" type="submit">Xác nhận JD này</button><a class="btn btn-ghost" href="${back}">Xem JD khác</a></div></form></section>`}</div>`);
     mountGuide(document.getElementById("view"));
+    // 6.6: the AI reads the JD the learner typed or uploaded (not the approved library JDs, already reviewed).
+    if (!library && !blocked) mountJdAnalysis(document.getElementById("jd-ai"), jd);
     register({
         actions: {
             "add-skill": () => {

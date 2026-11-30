@@ -274,6 +274,8 @@ USER_TABLES = (
     ("feedback", "user_id"), ("public_profiles", "user_id"), ("reminder_emails", "user_id"),
     # 5.98: the inactivity email log is the learner's data too (erased and exported with the rest).
     ("inactivity_emails", "user_id"),
+    # 6.6: checked AI output about this learner (scope is the learner's id; catalogue JD analyses use 'catalog').
+    ("ai_insights", "scope"),
 )
 SUBMISSION_TABLES = ("submission_answers", "test_case_results", "rubric_scores", "ai_feedback_traces")
 
@@ -348,6 +350,17 @@ CREATE TABLE IF NOT EXISTS lesson_contents (
 CREATE INDEX IF NOT EXISTS idx_lesson_content ON lesson_contents(activity_id, status);
 """
 
+# 6.6: what the AI wrote for one thing (a JD analysis, a roadmap check, resource suggestions), kept so a page
+# does not call the AI again on every visit. Only checked AI output is stored (see backend/ai_insights.py).
+AI_INSIGHT_SCHEMA_VERSION = 1
+AI_INSIGHT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ai_insights (
+    insight_id TEXT PRIMARY KEY, scope TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, fingerprint TEXT NOT NULL,
+    payload TEXT NOT NULL, model TEXT, prompt_version TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_insight ON ai_insights(scope, kind, subject, created_at);
+"""
+
 
 # Group C (5.89-5.91): learners' feedback, opt-in public skill profiles and the log of reminder emails sent.
 # Version 2 (5.98): the log of "you have not studied for a while" emails, one row per break in study.
@@ -405,6 +418,7 @@ class Database:
             self._migrate_contributions()
             self._migrate_community()
             self._migrate_lesson_content()
+            self._migrate_ai_insights()
         # Checked on every write from here on. A parent row deleted takes its child rows with it (ON DELETE CASCADE).
         self._connection.execute("PRAGMA foreign_keys = ON")
 
@@ -439,6 +453,14 @@ class Database:
         self._backup(f"pre-lesson-content{LESSON_CONTENT_SCHEMA_VERSION}")
         self._connection.executescript(LESSON_CONTENT_SCHEMA)
         self.set_meta("lesson_content_schema_version", str(LESSON_CONTENT_SCHEMA_VERSION))
+
+    def _migrate_ai_insights(self) -> None:
+        """6.6: the table of checked AI output, backing up first. Add-only, nothing existing changes."""
+        if int(self.get_meta("ai_insight_schema_version") or 0) >= AI_INSIGHT_SCHEMA_VERSION:
+            return
+        self._backup(f"pre-ai-insights{AI_INSIGHT_SCHEMA_VERSION}")
+        self._connection.executescript(AI_INSIGHT_SCHEMA)
+        self.set_meta("ai_insight_schema_version", str(AI_INSIGHT_SCHEMA_VERSION))
 
     def _migrate_runtime(self) -> None:
         """Add the tables used to share state between server processes. Add-only, nothing existing changes."""
