@@ -50,32 +50,44 @@ export function quotaChip(data) {
     if (!own) return null;
     const left = Math.max(0, Math.round((100 * own.remaining) / (own.limit || 1)));
     const providerOut = data.provider_quota?.state === "EXHAUSTED";
-    const tone = left === 0 || providerOut ? "is-bad" : left <= 20 ? "is-warn" : "is-ok";
+    // Red only when the learner's own tokens are gone; when the shared service is paused for the day it is grey.
+    const tone = left === 0 ? "is-bad" : providerOut ? "is-paused" : left <= 20 ? "is-warn" : "is-ok";
     const label = providerOut && left > 0 ? `AI tạm hết lượt, token của bạn còn ${left}%` : `Token AI của bạn còn ${left}%`;
-    return { text: `${left}%`, tone, label };
+    return { text: `${left}%`, percent: left, tone, label };
 }
 
-/** What the button opens: the learner's tokens, what used them today, when they come back, and how to use them well. */
+/** What the button opens (6.8.2 layout): a ring with what is left, three small facts, the shared service's state as a
+ * quiet note, what used the tokens today as bars, and the tips folded away. */
 export function quotaDetail(data) {
     const own = data.budget.user;
     const usage = data.usage || { tasks: [] };
     const quota = data.provider_quota || {};
     const left = Math.max(0, Math.round((100 * own.remaining) / (own.limit || 1)));
     const tone = left === 0 ? "bad" : left <= 20 ? "warn" : "good";
-    const provider = quota.state === "EXHAUSTED"
-        ? `<p class="aiq-note is-bad">${icon("clock")}<span>Dịch vụ AI chung của hệ thống đã hết lượt hôm nay${quota.resets_at ? `, mở lại khoảng <strong>${fmtDateTime(quota.resets_at)}</strong>` : ""}. Trong lúc chờ, Trợ lý vẫn trả lời từ dữ liệu của bạn nhưng không dùng AI, nên không trừ token.</span></p>`
-        : quota.limit ? `<p class="aiq-note">${icon("sparkles")}<span>Dịch vụ AI chung còn khoảng ${quota.remaining}/${quota.limit} lượt hôm nay cho cả hệ thống (ước tính).</span></p>` : "";
-    const rows = usage.tasks.length
-        ? `<table class="aiq-tasks"><thead><tr><th>Bạn đã dùng cho</th><th class="num">Lượt</th><th class="num">Token</th></tr></thead><tbody>${usage.tasks.map(task => `<tr><td>${esc(task.label)}</td><td class="num">${task.calls}</td><td class="num">${number(task.tokens)}</td></tr>`).join("")}</tbody></table>`
+    const circumference = 2 * Math.PI * 30;
+    const ring = `<svg class="aiq-ring is-${tone}" viewBox="0 0 72 72" role="img" aria-label="Còn ${left}%"><circle cx="36" cy="36" r="30" class="aiq-ring-track"/><circle cx="36" cy="36" r="30" class="aiq-ring-fill" stroke-dasharray="${((circumference * left) / 100).toFixed(1)} ${circumference.toFixed(1)}"/></svg><span class="aiq-ring-label"><b>${left}%</b><small>còn lại</small></span>`;
+    const facts = [
+        ["chart", "Đã dùng", number(own.used)],
+        ["pulse", "Mỗi lượt", usage.average_per_call ? `≈ ${number(usage.average_per_call)}` : "—"],
+        ["refresh", "Đặt lại", fmtDateTime(usage.resets_at || data.budget.day_started_at)],
+    ];
+    const service = quota.state === "EXHAUSTED"
+        ? `<div class="aiq-service is-paused">${icon("pause")}<div><strong>AI chung tạm hết lượt${quota.resets_at ? ` · mở lại ${fmtDateTime(quota.resets_at)}` : ""}</strong><span>Trong lúc chờ, Trợ lý vẫn trả lời từ dữ liệu của bạn và không trừ token.</span></div></div>`
+        : quota.limit ? `<div class="aiq-service">${icon("sparkles")}<div><strong>AI chung còn khoảng ${quota.remaining}/${quota.limit} lượt hôm nay</strong><span>Dùng chung cho cả hệ thống, con số là ước tính.</span></div></div>` : "";
+    const top = Math.max(1, ...usage.tasks.map(task => task.tokens));
+    const used = usage.tasks.length
+        ? `<ul class="aiq-uses">${usage.tasks.map(task => `<li><div class="aiq-use-head"><span>${esc(task.label)}</span><b>${number(task.tokens)}</b></div><span class="aiq-use-bar" aria-hidden="true"><i style="width:${Math.max(2, Math.round((100 * task.tokens) / top))}%"></i></span><small>${task.calls} lượt</small></li>`).join("")}</ul>`
         : `<p class="sub small">Hôm nay bạn chưa dùng token AI nào.</p>`;
-    return `<div class="aiq-detail"><div class="aiq-detail-head"><button type="button" class="btn btn-ghost btn-sm" data-assistant="back">← Quay lại trò chuyện</button></div>
-        <section class="aiq-part"><div class="aiq-head">${icon("chart")}<span>Token AI của bạn hôm nay</span><span class="badge badge-${tone}">Còn ${left}%</span></div>
-            <strong>${number(own.remaining)}<small>/${number(own.limit)}</small></strong><span class="sub small">token còn lại · đã dùng ${number(own.used)}${usage.average_per_call ? ` · trung bình ${number(usage.average_per_call)} token mỗi lượt` : ""}</span>${meter(own.used, own.limit)}
-            <p class="aiq-reset">${icon("refresh")}<span>Đặt lại lúc <strong>${fmtDateTime(usage.resets_at || data.budget.day_started_at)}</strong>.</span></p></section>
-        ${provider}${rows}
-        <section class="aiq-tips"><strong>Dùng AI tiết kiệm</strong><ul>
+    return `<div class="aiq-detail">
+        <button type="button" class="aiq-back" data-assistant="back">${icon("arrow")}<span>Quay lại trò chuyện</span></button>
+        <section class="aiq-hero"><div class="aiq-ring-box">${ring}</div>
+            <div class="aiq-hero-main"><span class="aiq-eyebrow">Token AI của bạn hôm nay</span><strong class="aiq-big">${number(own.remaining)}<small> / ${number(own.limit)}</small></strong>
+                <ul class="aiq-facts">${facts.map(([name, label, value]) => `<li>${icon(name)}<span>${label}</span><b>${value}</b></li>`).join("")}</ul></div></section>
+        ${service}
+        <section class="aiq-section"><div class="aiq-section-head"><h3>Bạn đã dùng cho</h3>${usage.calls ? `<span class="sub small">${usage.calls} lượt · ${number(own.used)} token</span>` : ""}</div>${used}</section>
+        <details class="aiq-tips"><summary>${icon("sparkles")}<span>Mẹo dùng AI tiết kiệm</span></summary><ul>
             <li>Hỏi gọn một ý mỗi lần; câu dài và ảnh đính kèm tốn nhiều token hơn.</li>
-            <li>Bấm Mới khi đổi chủ đề: hội thoại dài gửi lại cả phần trước nên tốn hơn.</li>
+            <li>Bấm nút + (hội thoại mới) khi đổi chủ đề: hội thoại dài gửi lại cả phần trước nên tốn hơn.</li>
             <li>Phân tích JD, gợi ý học liệu và nhận xét lộ trình được lưu lại; mở lại trong ngày không tốn thêm.</li>
-            <li>Khi hết token, Trợ lý vẫn trả lời từ dữ liệu của bạn, chỉ không dùng AI.</li></ul></section></div>`;
+            <li>Khi hết token, Trợ lý vẫn trả lời từ dữ liệu của bạn, chỉ không dùng AI.</li></ul></details></div>`;
 }

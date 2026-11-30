@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi" data-build="6.8.0">
+<html lang="vi" data-build="6.9.0">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,13 +9,13 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/img/favicon-192.png">
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-    <script src="/js/boot.js?v=6.8.0"></script>
-    <link rel="stylesheet" href="/css/tokens.css?v=6.8.0">
-    <link rel="stylesheet" href="/css/vendor/codemirror.css?v=6.8.0">
-    <link rel="stylesheet" href="/css/app.css?v=6.8.0">
-    <link rel="stylesheet" href="/css/faces.css?v=6.8.0">
-    <link rel="stylesheet" href="/css/ambient.css?v=6.8.0">
-    <link rel="stylesheet" href="/css/effects.css?v=6.8.0">
+    <script src="/js/boot.js?v=6.9.0"></script>
+    <link rel="stylesheet" href="/css/tokens.css?v=6.9.0">
+    <link rel="stylesheet" href="/css/vendor/codemirror.css?v=6.9.0">
+    <link rel="stylesheet" href="/css/app.css?v=6.9.0">
+    <link rel="stylesheet" href="/css/faces.css?v=6.9.0">
+    <link rel="stylesheet" href="/css/ambient.css?v=6.9.0">
+    <link rel="stylesheet" href="/css/effects.css?v=6.9.0">
 </head>
 <body>
     <a class="skip-link" href="#view">Bỏ qua điều hướng</a>
@@ -62,12 +62,15 @@
     <button class="assistant-fab" id="assistant-fab" type="button" aria-label="Mở Trợ lý CareerAdapt AI" aria-expanded="false" aria-controls="assistant-panel" hidden><span class="ai-avatar ai-avatar-fab fab-blink" aria-hidden="true"><img src="/img/ai-avatar-open.webp" alt="" width="46" height="46"><img class="fab-blink-closed" src="/img/ai-avatar-closed.webp" alt="" width="46" height="46"></span><span class="assistant-fab-label"><span>Trợ lý</span></span></button>
     <aside class="assistant-panel" id="assistant-panel" aria-label="Trợ lý CareerAdapt AI" hidden>
         <header class="assistant-head">
-            <span class="assistant-title"><span class="ai-avatar ai-avatar-md fab-blink" aria-hidden="true"><img src="/img/ai-avatar-open.webp" alt="" width="34" height="34"><img class="fab-blink-closed" src="/img/ai-avatar-closed.webp" alt="" width="34" height="34"></span><strong>Trợ lý CareerAdapt AI</strong></span>
+            <span class="assistant-title"><span class="ai-avatar ai-avatar-md fab-blink" aria-hidden="true"><img src="/img/ai-avatar-open.webp" alt="" width="34" height="34"><img class="fab-blink-closed" src="/img/ai-avatar-closed.webp" alt="" width="34" height="34"></span><span class="assistant-title-text"><strong>Trợ lý AI</strong><small>CareerAdapt AI</small></span></span>
             <div class="assistant-actions">
-                <button class="assistant-head-btn is-quota" type="button" data-assistant="quota" aria-label="Token AI của bạn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6Z"/></svg><span class="assistant-quota-text"></span></button>
-                <button class="assistant-head-btn is-new" type="button" data-assistant="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Mới</span></button>
-                <button class="assistant-head-btn" type="button" data-assistant="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5l3 2M3 4v4h4"/></svg><span>Lịch sử</span></button>
-                <button class="assistant-head-btn is-close" type="button" data-assistant="close" aria-label="Đóng trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Đóng</span></button>
+                <button class="assistant-head-btn is-quota" type="button" data-assistant="quota" aria-label="Token AI của bạn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6Z"/></svg><span class="assistant-quota-text"></span><span class="assistant-quota-bar" aria-hidden="true"><i></i></span></button>
+                <div class="assistant-head-group" role="group" aria-label="Hội thoại">
+                    <button class="assistant-head-btn is-icon is-new" type="button" data-assistant="new" aria-label="Hội thoại mới" title="Hội thoại mới"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                    <button class="assistant-head-btn is-icon" type="button" data-assistant="history" aria-label="Lịch sử hội thoại" title="Lịch sử hội thoại"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5l3 2M3 4v4h4"/></svg></button>
+                </div>
+                <span class="assistant-head-sep" aria-hidden="true"></span>
+                <button class="assistant-head-btn is-icon is-close" type="button" data-assistant="close" aria-label="Đóng trợ lý" title="Đóng trợ lý"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
         </header>
         <div class="assistant-body"></div>
@@ -88,16 +91,16 @@
     <div id="modal-root"></div>
     <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
     <div id="chart-tip" class="chart-tip" hidden></div>
-    <script src="/js/i18n.js?v=6.8.0"></script>
-    <script src="/js/password.js?v=6.8.0"></script>
-    <script src="/js/vendor/codemirror.js?v=6.8.0"></script>
-    <script src="/js/vendor/mode/sql.js?v=6.8.0"></script>
-    <script src="/js/vendor/mode/python.js?v=6.8.0"></script>
-    <script src="/js/vendor/mode/markdown.js?v=6.8.0"></script>
-    <script src="/js/vendor/addon/matchbrackets.js?v=6.8.0"></script>
-    <script src="/js/vendor/addon/closebrackets.js?v=6.8.0"></script>
-    <script src="/js/vendor/marked.min.js?v=6.8.0"></script>
-    <script src="/js/vendor/purify.min.js?v=6.8.0"></script>
-    <script type="module" src="/js/main.js?v=6.8.0"></script>
+    <script src="/js/i18n.js?v=6.9.0"></script>
+    <script src="/js/password.js?v=6.9.0"></script>
+    <script src="/js/vendor/codemirror.js?v=6.9.0"></script>
+    <script src="/js/vendor/mode/sql.js?v=6.9.0"></script>
+    <script src="/js/vendor/mode/python.js?v=6.9.0"></script>
+    <script src="/js/vendor/mode/markdown.js?v=6.9.0"></script>
+    <script src="/js/vendor/addon/matchbrackets.js?v=6.9.0"></script>
+    <script src="/js/vendor/addon/closebrackets.js?v=6.9.0"></script>
+    <script src="/js/vendor/marked.min.js?v=6.9.0"></script>
+    <script src="/js/vendor/purify.min.js?v=6.9.0"></script>
+    <script type="module" src="/js/main.js?v=6.9.0"></script>
 </body>
 </html>

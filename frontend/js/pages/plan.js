@@ -1,5 +1,5 @@
 /** Kế hoạch Career Adapt: what the finished process produced. Gap, roadmap and progress reuse their pages. */
-import { alertBox, api, emptyView, esc, fmtDate, fmtDateTime, formatText, register, REQUIREMENT_TYPES, setSubnav, setView, skillName, SOURCE_TYPES, withBusy } from "../core.js";
+import { alertBox, api, emptyView, esc, fmtDateTime, formatText, register, REQUIREMENT_TYPES, setSubnav, setView, skillName, SOURCE_TYPES, withBusy } from "../core.js";
 import { openAssistantTask } from "../assistant.js";
 import { icon, skillTile, tile, aiAvatar } from "../icons.js";
 import { renderReview } from "./exam.js";
@@ -9,7 +9,6 @@ import { basisCard, levelOf, openLevelGuide } from "./rank.js";
 import { renderSalary } from "./salary.js";
 import { openResetDialog } from "./process.js";
 import { renderRoadmap } from "./roadmap.js";
-import { pageHero } from "../hero.js";
 import { mountJdAnalysis } from "../jd-ai.js";
 import { SERIES } from "../charts.js";
 import { syncPlanMenu } from "../layout.js";
@@ -65,9 +64,6 @@ function skillTable(run) {
     const required = new Map(((run.jd || {}).requirements || []).map(item => [item.skill_code, item]));
     const codes = [...required.keys(), ...[...declared.keys()].filter(code => !required.has(code))];
     if (!codes.length) return `<section class="card ov-skills">${emptyView("Không có", "Bạn chưa khai báo kỹ năng nào.")}</section>`;
-    const both = codes.filter(code => declared.has(code) && required.has(code));
-    const atLeast = both.filter(code => Number(declared.get(code).level) >= Number(required.get(code).target_level)).length;
-    const below = both.length - atLeast;
     const rows = codes.map(code => {
         const self = declared.get(code);
         const need = required.get(code);
@@ -81,14 +77,16 @@ function skillTable(run) {
             <span class="ov-compare" role="img" aria-label="${esc(aria)}">${line(self ? self.level : null, "self", "Bạn khai")}${line(need ? need.target_level : null, "jd", "JD cần")}</span>
             <span class="ov-diff">${compareChip(self, need)}</span></li>`;
     }).join("");
-    const summary = both.length
-        ? `<div class="ov-sum"><span class="ov-sum-item is-good">${icon("check")}<span>Tự khai bằng hoặc cao hơn JD</span><b>${atLeast}/${both.length}</b></span><span class="ov-sum-item is-warn">${icon("target")}<span>Tự khai thấp hơn JD</span><b>${below}</b></span></div>` : "";
-    return `<section class="card ov-skills"><div class="ov-head"><div class="ov-head-title">${tile("user", "brand", "tile-sm")}<div><h2>Bạn khai so với JD</h2><p class="sub small">Mỗi kỹ năng có ba bậc, từ mức 0 lên mức 3.</p></div></div>
+    return `<section class="card ov-skills"><div class="ov-head"><div class="ov-head-title">${tile("user", "brand", "tile-sm")}<div><h2>Bạn khai so với JD</h2></div></div>
             <span class="ov-legend"><span class="ov-col is-self">Bạn khai</span><span class="ov-col is-jd">JD cần</span></span></div>
-        ${summary}
-        <ul class="ov-rows">${rows}</ul>
-        <div class="ov-verify">${icon("shield")}<span><strong>Mức tự khai chưa được xác thực.</strong> Mức đã xác thực bằng bài kiểm tra nằm ở mục Khoảng cách kỹ năng.${METHODS[run.skill_method] ? ` <span class="ov-method">Cách khai: ${esc(METHODS[run.skill_method])}</span>` : ""}</span>
-            <a class="btn btn-secondary btn-sm" href="#/plan/da/gap"><span>Xem mức đã xác thực</span>${icon("arrow")}</a></div></section>`;
+        <ul class="ov-rows">${rows}</ul></section>`;
+}
+
+/* 6.8.8: the note that declared levels are not verified sits at the foot of the JD card, which balances the two
+   columns; the verified levels are one click away. */
+function verifyNote(run) {
+    return `<div class="ov-verify">${icon("shield")}<span><strong>Mức tự khai chưa được xác thực.</strong>${METHODS[run.skill_method] ? ` <span class="ov-method">Cách khai: ${esc(METHODS[run.skill_method])}</span>` : ""}</span>
+            <a class="btn btn-secondary btn-sm" href="#/plan/da/gap"><span>Xem mức đã xác thực</span>${icon("arrow")}</a></div>`;
 }
 
 /** The JD's own weights as one stacked bar; widths are shares of their sum, labels are the server's weights. */
@@ -103,35 +101,49 @@ function weightBar(requirements) {
     return `<div class="ov-weights"><span class="ov-sub-title">Trọng số kỹ năng trong JD</span><div class="ov-weight-bar" role="img" aria-label="${esc(aria)}">${parts}</div><ul class="ov-weight-legend">${legend}</ul></div>`;
 }
 
-function jdCard(jd) {
+function jdCard(jd, foot = "") {
     const source = SOURCE_TYPES[jd.source_type];
     const extra = jd.additional_requirements || [];
-    const facts = [jd.employer ? [icon("dashboard"), esc(jd.employer)] : null, jd.jd_version ? [icon("clock"), `Phiên bản ${esc(String(jd.jd_version))}`] : null].filter(Boolean);
     return `<section class="card ov-jd"><div class="ov-jd-head">${tile("file", "brand", "tile-sm")}<h2>JD mục tiêu</h2>${source ? `<span class="badge badge-muted">${esc(source)}</span>` : ""}</div>
-        ${jd.name ? `<p class="ov-jd-name">${esc(jd.name)}</p>` : ""}
-        ${facts.length ? `<ul class="ov-facts">${facts.map(([mark, text]) => `<li>${mark}<span>${text}</span></li>`).join("")}</ul>` : ""}
         ${jd.summary ? `<div class="ov-summary-box"><div class="ov-summary" id="ov-summary">${formatText(jd.summary)}</div>
         <div class="ov-jd-meta"><span class="badge ${jd.summary_source === "AI" ? "badge-info" : "badge-muted"}">${jd.summary_source === "AI" ? "AI tóm tắt" : "Tóm tắt theo quy tắc"}</span><button class="btn btn-ghost btn-sm" type="button" data-act="jd-more" aria-expanded="false" aria-controls="ov-summary">Xem thêm</button></div></div>` : ""}
         ${weightBar(jd.requirements || [])}
         ${extra.length ? `<div class="ov-extra"><span class="ov-sub-title">Yêu cầu khác chưa có bài đo</span><ul>${extra.map(item => `<li>${esc(item)}</li>`).join("")}</ul></div>` : ""}
-        <button class="btn btn-secondary ov-ai" type="button" data-act="jd-ai">${aiAvatar("xs")}<span>Phân tích JD của tôi</span></button></section>`;
+        <button class="btn btn-secondary ov-ai" type="button" data-act="jd-ai">${aiAvatar("xs")}<span>Phân tích JD của tôi</span></button>${foot}</section>`;
+}
+
+/* 6.8.8: a light block in the same family as the exam result: a ring of how many declared skills already reach the
+   JD's level (self-declared, so it says so), the JD with its source facts, and three small counts. */
+function declaredFit(run) {
+    const declared = new Map(run.skills.map(item => [item.skill_code, item]));
+    const required = new Map(((run.jd || {}).requirements || []).map(item => [item.skill_code, item]));
+    const both = [...required.keys()].filter(code => declared.has(code));
+    const atLeast = both.filter(code => Number(declared.get(code).level) >= Number(required.get(code).target_level)).length;
+    return { both: both.length, atLeast, below: both.length - atLeast };
 }
 
 function overviewHero(run) {
     const jd = run.jd || {};
     const requirements = jd.requirements || [];
     const source = SOURCE_TYPES[jd.source_type];
-    return pageHero({
-        tone: "brand", icon: "file", kicker: "Khai báo và JD", title: jd.name ? esc(jd.name) : "JD chưa có tên",
-        meta: [jd.employer ? ["dashboard", esc(jd.employer)] : null, source ? ["file", esc(source)] : null, jd.jd_version ? ["clock", `Phiên bản ${esc(String(jd.jd_version))}`] : null].filter(Boolean),
-        stats: [["user", "Tự khai", run.skills.length], ["target", "JD yêu cầu", requirements.length],["lock", "Hoàn tất", fmtDate(run.completed_at), "muted"]],
-    });
+    const fit = declaredFit(run);
+    // 6.8.12: fewer words. The section name is in the menu and the employer is in the JD's name, so only the source
+    // and the version stay, as one quiet line; the counts are small pills.
+    const meta = [source ? esc(source) : null, jd.jd_version ? `Phiên bản ${esc(String(jd.jd_version))}` : null].filter(Boolean);
+    const length = 2 * Math.PI * 30;
+    const share = fit.both ? fit.atLeast / fit.both : 0;
+    const ring = `<div class="ov-hero-ring" role="img" aria-label="Tự khai đạt JD ${fit.atLeast}/${fit.both}"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" class="ov-ring-track"/>${share > 0 ? `<circle cx="36" cy="36" r="30" class="ov-ring-fill" stroke-dasharray="${(length * share).toFixed(1)} ${length.toFixed(1)}"/>` : ""}</svg><b>${fit.atLeast}/${fit.both}</b></div>`;
+    const pill = (value, label, tone = "") => `<li class="ov-pill ${tone}"><b>${value}</b><span>${label}</span></li>`;
+    return `<section class="card ov-hero">${ring}
+        <div class="ov-hero-main"><h2>${jd.name ? esc(jd.name) : "JD chưa có tên"}</h2>
+            <p class="ov-hero-sub"><strong>Tự khai đạt JD</strong>${meta.map(text => `<span>${text}</span>`).join("")}</p></div>
+        <ul class="ov-pills">${pill(run.skills.length, "tự khai")}${pill(requirements.length, "JD yêu cầu")}${pill(fit.below, "thấp hơn JD", fit.below ? "is-warn" : "is-good")}</ul></section>`;
 }
 
 async function overview(run) {
     // 6.6: a JD the learner typed or uploaded keeps its checked AI analysis here, after the process is locked.
     const ownJd = run.jd?.source_type === "JD_USER" && run.jd.jd_id;
-    setView(`<div class="stack">${overviewHero(run)}<div class="ov-grid">${skillTable(run)}${jdCard(run.jd || {})}</div>${ownJd ? `<section class="card jd-ai" id="jd-ai" aria-live="polite"></section>` : ""}
+    setView(`<div class="stack">${overviewHero(run)}<div class="ov-grid">${skillTable(run)}${jdCard(run.jd || {}, verifyNote(run))}</div>${ownJd ? `<section class="card jd-ai" id="jd-ai" aria-live="polite"></section>` : ""}
         <div class="ov-reset"><span>${icon("lock")}<span>Quy trình đã khóa từ ${fmtDateTime(run.completed_at)}</span></span><button class="btn btn-ghost btn-sm is-danger" type="button" data-act="reset">${icon("refresh")}<span>Làm lại từ đầu</span></button></div></div>`);
     if (ownJd) mountJdAnalysis(document.getElementById("jd-ai"), { jd_id: run.jd.jd_id, jd_version: run.jd.jd_version });
     register({
@@ -162,53 +174,57 @@ function scoreRing(data) {
     return `<div class="ring result-ring ${data.passed ? "is-pass" : "is-fail"}" role="img" aria-label="${esc(String(data.score))}/${esc(String(data.max_score))}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="ring-track"/><circle cx="60" cy="60" r="52" class="ring-bar" stroke-dasharray="${(length * percent) / 100} ${length}"/><line class="ring-mark" x1="104" y1="60" x2="118" y2="60" transform="rotate(${mark} 60 60)"/></svg><div><strong>${esc(String(data.score))}</strong><span>/ ${esc(String(data.max_score))} điểm</span></div></div>`;
 }
 
-/* --- Kết quả bài làm (5.50, filled out in 5.54): a score card with the robot and every task's points, a strip of
-   what to do next, a dense skill table whose rows open their reason, and the AI comment beside the basis.
+/* --- Kết quả bài làm (5.50, filled out in 5.54, one result block in 6.8.6): the result block, a dense skill table
+   whose rows open their reason and link to their task, and the AI comment beside the basis.
    Every figure comes from /career-process/exam/review and /career-process/insights; nothing is scored here. --- */
 const percentOf = (part, whole) => Math.max(0, Math.min(100, Math.round((100 * Number(part)) / (Number(whole) || 1))));
 
-function taskList(data) {
-    const rows = data.questions.map((question, index) => {
-        const state = question.blank ? "is-blank" : question.correct ? "is-right" : Number(question.points_awarded) > 0 ? "is-partial" : "is-wrong";
-        return `<li><a class="rs-task ${state}" href="#/plan/da/review?q=${index}" title="${esc(question.topic)}">
-            <span class="rs-task-name"><strong>${esc(question.label)}</strong><span>${esc(skillName(question.skill_code))} · ${esc(question.tier_label)}</span></span>
-            <span class="rs-task-bar"><b style="width:${percentOf(question.points_awarded, question.max_points)}%"></b></span>
-            <span class="rs-task-pts">${question.blank ? '<span class="rs-task-tag">Trống</span>' : ""}<strong>${question.points_awarded}</strong>/${question.max_points}</span></a></li>`;
-    }).join("");
-    return `<div class="rs-tasks"><span class="rs-tasks-title">Điểm từng bài</span><ol>${rows}</ol></div>`;
-}
-
-function scoreCard(data) {
+/* 6.8.6: one result block at the top instead of a hero, a score card and a strip that repeated each other: the
+   score ring, the verdict and how far from the threshold, the facts that matter (skills met, level, what to learn
+   first), any flags, and the two next actions. The points of each task are in the skill table below. */
+function resultHero(data, insights) {
+    const skills = data.conclusion.skills;
+    const met = skills.filter(item => item.verified_level >= item.target_level).length;
     const gap = round1(Number(data.score) - Number(data.pass_threshold));
+    const unmet = skills.filter(item => item.verified_level < item.target_level);
+    // Same rule as the server summary: the unmet skill furthest below its JD level.
+    const weakest = unmet.length ? unmet.reduce((low, item) => (item.verified_level - item.target_level < low.verified_level - low.target_level ? item : low)) : null;
+    const overall = levelOf(insights.levels, data.conclusion.overall_level);
     const pasted = data.integrity?.large_inserts || 0;
     const flags = [
         data.auto_submitted ? ["clock", "Tự động nộp"] : null,
         data.violations ? ["alert", `Rời màn hình ${data.violations} lần`] : null,
         pasted ? ["file", `Dán nhiều chữ ${pasted} lần`, "Máy chủ tự ghi nhận, chỉ để tham khảo, không ảnh hưởng điểm."] : null,
     ].filter(Boolean);
-    const mood = expressionForScore(data);
-    return `<section class="card rs-score ${data.passed ? "is-pass" : "is-fail"}">
-        <div class="rs-score-main">${scoreRing(data)}
-            <div class="rs-verdict"><div class="rs-verdict-top"><span class="badge ${data.passed ? "badge-good" : "badge-bad"} verdict-badge">${icon(data.passed ? "check" : "alert")}<span>${data.passed ? "Đạt" : "Chưa đạt"}</span></span><span class="rs-bot" aria-hidden="true">${expressiveHead(mood, "rs-face")}</span></div>
-                <strong class="rs-gap">${data.passed ? `Cao hơn ngưỡng ${gap} điểm` : `Còn thiếu ${Math.abs(gap)} điểm`}</strong>
-                <span class="rs-meta"><span>Ngưỡng ${data.pass_threshold}/${data.max_score}</span><span>${fmtDateTime(data.submitted_at)}</span></span>
-                ${flags.length ? `<div class="rs-flags">${flags.map(([name, label, hint]) => `<span class="rs-flag"${hint ? ` title="${esc(hint)}"` : ""}>${icon(name)}<span>${esc(label)}</span></span>`).join("")}</div>` : ""}
-                <a class="btn btn-primary btn-glow rs-review" href="#/plan/da/review"><span>Xem lại bài làm</span>${icon("arrow")}</a></div></div>
-        ${taskList(data)}
-        ${data.critical_violations.length ? `<p class="rs-critical">${icon("alert")}<span><strong>Lỗi trọng yếu:</strong> ${esc(data.critical_violations.join("; "))}</span></p>` : ""}</section>`;
+    const chip = (name, label, value, tone = "", hint = "") => `<li class="rs-chip ${tone}"${hint ? ` title="${esc(hint)}"` : ""}>${icon(name)}<span>${label}</span><b>${value}</b></li>`;
+    return `<section class="card rs-hero ${data.passed ? "is-pass" : "is-fail"}">
+        <div class="rs-hero-ring">${scoreRing(data)}</div>
+        <div class="rs-hero-main">
+            <span class="rs-hero-kicker">${icon("check")}<span>Kết quả bài làm</span><span class="rs-hero-date">${fmtDateTime(data.submitted_at)}</span></span>
+            <h2 class="rs-hero-title"><span class="badge ${data.passed ? "badge-good" : "badge-bad"}">${icon(data.passed ? "check" : "alert")}<span>${data.passed ? "Đạt" : "Chưa đạt"}</span></span><span>${data.passed ? `Cao hơn ngưỡng ${gap} điểm` : `Còn thiếu ${Math.abs(gap)} điểm`}</span></h2>
+            <ul class="rs-chips">
+                ${chip("shield", "Ngưỡng", `${data.pass_threshold}/${data.max_score}`)}
+                ${chip("target", "Kỹ năng đạt JD", `${met}/${skills.length}`, met === skills.length ? "is-good" : "is-warn")}
+                ${chip("chart", "Trình độ", esc(data.conclusion.overall_label), "", `Mức ${data.conclusion.overall_level}/3 · ${overall.stage}`)}
+                ${weakest ? chip("route", "Ưu tiên học", esc(skillName(weakest.skill_code)), "is-focus", `Mức ${weakest.verified_level} → ${weakest.target_level}`) : ""}
+                ${flags.map(([name, label, hint]) => `<li class="rs-chip is-flag"${hint ? ` title="${esc(hint)}"` : ""}>${icon(name)}<span>${esc(label)}</span></li>`).join("")}
+            </ul>
+            ${data.critical_violations.length ? `<p class="rs-critical">${icon("alert")}<span><strong>Lỗi trọng yếu:</strong> ${esc(data.critical_violations.join("; "))}</span></p>` : ""}
+        </div>
+        <div class="rs-hero-side"><span class="rs-hero-bot" aria-hidden="true">${expressiveHead(expressionForScore(data), "rs-face")}</span>
+            <a class="btn btn-primary btn-glow" href="#/plan/da/review"><span>Xem lại bài làm</span>${icon("arrow")}</a>
+            <a class="btn btn-secondary" href="#/plan/da/roadmap"><span>Mở lộ trình</span>${icon("arrow")}</a></div>
+    </section>`;
 }
 
-function nextStrip(data, insights) {
-    const skills = data.conclusion.skills;
-    const unmet = skills.filter(item => item.verified_level < item.target_level);
-    // Same rule as the server summary: the unmet skill furthest below its JD level.
-    const weakest = unmet.length ? unmet.reduce((low, item) => (item.verified_level - item.target_level < low.verified_level - low.target_level ? item : low)) : null;
-    const overall = levelOf(insights.levels, data.conclusion.overall_level);
-    const fact = (name, label, value, sub, tone = "") => `<div class="rs-fact ${tone}">${tile(name, "brand", "tile-sm")}<div><span>${label}</span><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ""}</div></div>`;
-    return `<section class="card rs-strip">
-        ${fact("shield", "Trình độ", esc(data.conclusion.overall_label), `Mức ${data.conclusion.overall_level}/3 · ${esc(overall.stage)}`)}
-        ${weakest ? fact("route", "Ưu tiên học", esc(skillName(weakest.skill_code)), `Mức ${weakest.verified_level} → ${weakest.target_level}`, "is-focus") : fact("check", "Ưu tiên học", "Đã đạt mọi kỹ năng JD", "", "is-focus")}
-        <a class="btn btn-secondary rs-roadmap" href="#/plan/da/roadmap"><span>Mở lộ trình</span>${icon("arrow")}</a></section>`;
+/* 6.8.7: why a skill got its level, as a small panel: the reason, how it compares with what was declared (a chip
+   coloured by direction), and a button to review that task. The words are the server's. */
+function whyNote(item, question, index) {
+    const compare = String(item.compare || "");
+    const tone = /^Thấp hơn/.test(compare) ? "is-warn" : /^(Cao hơn|Khớp)/.test(compare) ? "is-good" : "";
+    return `<div class="rs-note"><span class="rs-note-icon" aria-hidden="true">${icon("info")}</span>
+        <div class="rs-note-body"><span class="rs-note-label">Vì sao</span><p>${esc(item.reason)}</p>${compare ? `<span class="rs-note-compare ${tone}">${icon("user")}<span>${esc(compare)}</span></span>` : ""}</div>
+        ${index >= 0 ? `<a class="btn btn-secondary btn-sm rs-note-link" href="#/plan/da/review?q=${index}">${icon("quiz")}<span>Xem lại ${esc(question.label)}</span>${icon("arrow")}</a>` : ""}</div>`;
 }
 
 function resultTable(data, insights) {
@@ -217,17 +233,18 @@ function resultTable(data, insights) {
         const gap = item.target_level - item.verified_level;
         const level = levelOf(insights.levels, item.verified_level);
         const question = byskill.get(item.skill_code);
+        const index = question ? data.questions.indexOf(question) : -1;
         const points = question ? `<span class="rs-points" title="Điểm bài ${esc(question.label)}"><span class="rs-mini"><b style="width:${percentOf(question.points_awarded, question.max_points)}%"></b></span><span><strong>${question.points_awarded}</strong>/${question.max_points}</span></span>` : '<span class="rs-points is-none">—</span>';
         return `<li><details class="rs-row"><summary class="rs-row-main">${skillTile(item.skill_code, "tile-sm")}
                 <span class="rs-name"><strong>${esc(skillName(item.skill_code))}</strong><span>${esc(item.topic)} · ${esc(item.tier_label)}</span></span>
                 ${points}<span title="${esc(level.name)}">${meter(item.verified_level, "verified")}</span>${meter(item.target_level, "jd")}
                 <span class="badge ${gap <= 0 ? "badge-good" : "badge-warn"} rs-badge">${gap <= 0 ? "Đạt" : `Thiếu ${gap}`}</span><span class="rs-chev" aria-hidden="true">${icon("arrow")}</span></summary>
-            <p class="rs-why"><strong>Vì sao:</strong> ${esc(item.reason)} ${esc(item.compare)}</p></details></li>`;
+            ${whyNote(item, question, index)}</details></li>`;
     }).join("");
     return `<section class="card rs-skills"><div class="rs-head"><h2>Kỹ năng</h2><span class="ov-col is-points">Điểm bài</span><span class="ov-col is-verified">Đã xác thực</span><span class="ov-col is-jd">JD cần</span>
             <button class="btn btn-ghost btn-sm rs-guide" type="button" data-act="guide" title="Cách phân bậc">${icon("info")}<span>Cách phân bậc</span></button></div>
         <ul class="rs-rows">${rows}</ul>
-        ${data.conclusion.scope_note ? `<p class="ov-foot-note">${icon("info")}<span>${esc(data.conclusion.scope_note)}</span></p>` : ""}</section>`;
+        ${data.conclusion.scope_note ? `<p class="rs-scope">${icon("shield")}<span>${esc(data.conclusion.scope_note)}</span></p>` : ""}</section>`;
 }
 
 function aiCard(data) {
@@ -237,19 +254,10 @@ function aiCard(data) {
         <button class="btn btn-ghost btn-sm rs-ai-more" type="button" data-act="ai-more" aria-expanded="false" aria-controls="rs-ai-text">Xem thêm</button></section>`;
 }
 
-function examHero(data) {
-    const skills = data.conclusion.skills;
-    const met = skills.filter(item => item.verified_level >= item.target_level).length;
-    return pageHero({
-        tone: "violet", icon: "check", kicker: "Kết quả bài làm", title: `${data.passed ? "Đạt" : "Chưa đạt"} · ${data.score}/${data.max_score} điểm`,
-        stats: [["shield", "Ngưỡng đạt", data.pass_threshold, "muted"], ["target", "Kỹ năng đạt JD", `${met}/${skills.length}`, met === skills.length ? "good" : "warn"], ["file", "Bài đã chấm", data.questions.length]],
-    });
-}
-
 async function examResult() {
     const [data, insights] = await Promise.all([api("/career-process/exam/review"), api("/career-process/insights")]);
     const ai = aiCard(data);
-    setView(`<div class="stack">${examHero(data)}${scoreCard(data)}${nextStrip(data, insights)}${resultTable(data, insights)}
+    setView(`<div class="stack">${resultHero(data, insights)}${resultTable(data, insights)}
         <div class="rs-bottom ${ai ? "" : "is-single"}">${ai}${basisCard(insights.basis)}</div></div>`);
     register({
         actions: {
@@ -354,7 +362,7 @@ function keepDisclosed(key) {
     const watcher = new MutationObserver(() => {
         if (window.location.hash.split("?")[0] !== here) { watcher.disconnect(); return; }
         const root = document.querySelector("#view > .stack");
-        if (root && !root.dataset.disclosed && root.querySelector(":scope > .page-hero")) apply();
+        if (root && !root.dataset.disclosed && root.querySelector(":scope > .page-hero, :scope > .rs-hero, :scope > .ov-hero, :scope > .lt-hero")) apply();
     });
     watcher.observe(view, { childList: true });
 }

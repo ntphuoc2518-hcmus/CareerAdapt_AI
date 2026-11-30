@@ -86,7 +86,8 @@ export function gapChart(container, skills, { onSelect, priority = [] } = {}) {
     }).join("");
     const axis = [0, 1, 2, 3].map(level => `<span style="left:${at(level)}">Mức ${level}</span>`).join("");
     container.innerHTML = `<div class="gap-chart"><div class="gap-axis" aria-hidden="true"><span></span><span class="gap-ticks">${axis}</span><span></span></div>${rows}<p class="gap-empty sub small" hidden>Không có kỹ năng nào ở nhóm này.</p></div>
-        <div class="chart-legend gap-legend"><span><i class="lg-dot"></i>Hiện tại (đã xác thực)</span><span><i class="lg-target"></i>Mục tiêu</span><span><i class="lg-have"></i>Mức đã có</span><span><i class="lg-met"></i>Đạt mục tiêu</span><span><i class="lg-todo"></i>Chưa đạt mục tiêu (phần còn thiếu)</span><span><i class="lg-over"></i>Bậc trên mức JD cần (không bắt buộc)</span><span><i class="lg-self"></i>Tự khai (không tính điểm)</span></div>`;
+        <details class="gap-legend-fold"><summary>${icon("info")}<span>Chú giải và cách đọc</span></summary><p class="sub small">Mỗi kỹ năng có ba bậc, từ mức 0 lên mức 3. Rê chuột để xem chi tiết; bấm vào một kỹ năng để mở dòng của nó trong bảng chi tiết.</p>
+        <div class="chart-legend gap-legend"><span><i class="lg-dot"></i>Hiện tại (đã xác thực)</span><span><i class="lg-target"></i>Mục tiêu</span><span><i class="lg-have"></i>Mức đã có</span><span><i class="lg-met"></i>Đạt mục tiêu</span><span><i class="lg-todo"></i>Chưa đạt mục tiêu (phần còn thiếu)</span><span><i class="lg-over"></i>Bậc trên mức JD cần (không bắt buộc)</span><span><i class="lg-self"></i>Tự khai (không tính điểm)</span></div></details>`;
     attachTips(container);
     if (onSelect) container.querySelectorAll(".gap-row").forEach(row => row.addEventListener("click", () => onSelect(row.dataset.skill)));
     requestAnimationFrame(() => container.querySelector(".gap-chart")?.classList.add("is-drawn"));

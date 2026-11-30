@@ -29,7 +29,9 @@ def test_words_and_dates_fit_the_tile_with_the_menu_open():
 
 def test_meta_chips_are_optional_and_used_by_the_overview():
     assert 'meta = [], stats = []' in HERO and 'class="rm-hero-meta"' in HERO
-    assert 'meta: [jd.employer ? ["dashboard", esc(jd.employer)] : null' in PLAN
+    # 6.8.8: the overview has its own light block (ov-hero) with the same meta chips, built from the same list.
+    # 6.8.12: fewer words: the employer is part of the JD's name, so only the source and the version stay, as one line.
+    assert 'const meta = [source ? esc(source) : null, jd.jd_version ? `Phiên bản ${esc(String(jd.jd_version))}` : null]' in PLAN and 'class="ov-hero-sub"' in PLAN
 
 
 def test_advisor_buttons_still_reach_the_assistant():

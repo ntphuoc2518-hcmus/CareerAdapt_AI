@@ -74,7 +74,8 @@ function inbox(reminders) {
     const note = shown.some(item => item.body === OVERDUE_NOTE) ? `<p class="rm-note">${icon("info")}<span>${OVERDUE_NOTE}</span></p>` : "";
     const list = shown.length ? `${note}<ul class="rm-cards">${shown.map(reminderCard).join("")}</ul>` : empty;
     const snoozed = reminders.snoozed.length ? `<div class="rm-sub"><h3 class="h-ic">${icon("pause")}<span>Đang tạm hoãn</span><span class="badge badge-muted">${reminders.snoozed.length}</span></h3><ul class="rm-rows">${reminders.snoozed.map(snoozedRow).join("")}</ul></div>` : "";
-    return `<div class="rm-inbox-head"><h2 class="h-ic">${icon("bell")}<span>Việc cần xử lý</span></h2>${clear}</div><div class="rm-tabs" role="tablist" aria-label="Lọc nhắc nhở">${tabs}</div>${list}${snoozed}`;
+    // 6.8.11: the page has no top block any more (its counts repeated the tabs below); the one-line status lives here.
+    return `<div class="rm-inbox-head"><div><h2 class="h-ic">${icon("bell")}<span>Việc cần xử lý</span></h2><p class="sub small rm-summary">${summaryLine(reminders)}</p></div>${clear}</div><div class="rm-tabs" role="tablist" aria-label="Lọc nhắc nhở">${tabs}</div>${list}${snoozed}`;
 }
 
 /* 5.98: one email when the learner has not studied for the number of days they pick. The last study moment comes
@@ -216,8 +217,6 @@ export async function renderProgress() {
     const [reminders, micro, skills, firstPage] = await Promise.all([api("/me/reminders"), api("/micro-tests"), api("/me/skill-progress"), api(logPath(0))]);
     data = { reminders };
     log = { ...log, items: firstPage.items, total: firstPage.total, allTotal: firstPage.all_total, counts: firstPage.counts, hasMore: firstPage.has_more };
-    const waiting = micro.filter(item => item.status === "PENDING").length;
-    const stats = [["bell", "Cần xử lý", reminders.unread_count, reminders.overdue_count ? "bad" : "brand"], ["pause", "Tạm hoãn", reminders.snoozed.length, "muted"], ["calendar", "Lịch ôn sắp tới", reminders.upcoming.length, "brand"], ["quiz", "Mini-test chờ làm", waiting, "warn"]];
     const upcoming = reminders.upcoming.length
         ? `<ul class="rm-rows">${reminders.upcoming.map(item => `<li class="rm-row">${dateChip(item.due_at)}<div class="rm-text"><strong>${esc(item.activity_title)}</strong><span class="sub small">Chu kỳ ${item.cycle_days} ngày</span></div></li>`).join("")}</ul>`
         : smallEmpty("calendar", "Chưa có lịch ôn", "Lịch ôn được đặt khi bạn hoàn thành một bài học.", `<a class="btn btn-secondary btn-sm" href="#/plan/da/roadmap">Mở lộ trình</a>`);
@@ -225,8 +224,6 @@ export async function renderProgress() {
         ? `<ul class="rm-rows">${micro.slice(0, 8).map(item => `<li class="rm-row"><div class="rm-text"><a href="#/mini/${esc(item.micro_id)}"><strong>${esc(item.activity_title || skillName(item.skill_code))}</strong></a><span class="sub small">${fmtDate(item.submitted_at || item.created_at)}${item.result?.score !== null && item.result?.score !== undefined ? ` · ${item.result.score}/100` : ""}</span></div>${statusBadge(item.status)}</li>`).join("")}</ul>`
         : smallEmpty("quiz", "Chưa có mini-test", "Mini-test được tạo khi đến hạn ôn tập.");
     setView(`<div class="stack rm-page">
-        <section class="rm-hero page-hero is-rose"><div class="rm-hero-text"><span class="rm-hero-kicker">${icon("bell")}<span>Nhắc nhở</span></span><h2>${summaryLine(reminders)}</h2><p>Việc đến hạn, lịch ôn tập và mini-test của bạn. Việc gấp nhất nằm trên cùng.</p></div>
-            <div class="rm-hero-stats">${stats.map(([name, label, value, tone]) => `<div class="rm-kpi is-${value ? tone : "muted"}"><span class="rm-kpi-icon">${icon(name)}</span><b>${value}</b><span>${label}</span></div>`).join("")}</div></section>
         <div class="rm-layout">
             <section class="card rm-inbox" id="rm-inbox">${inbox(reminders)}</section>
             <div class="rm-aside">

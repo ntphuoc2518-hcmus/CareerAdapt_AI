@@ -4343,17 +4343,6 @@ body.tour-open .ai-moment { visibility: hidden; }
 .ai-plan-strip { display: flex; align-items: flex-start; gap: 12px; background: linear-gradient(135deg, color-mix(in srgb, var(--brand, #2563EB) 8%, var(--surface)), var(--surface)); }
 .ai-plan-strip .eyebrow-label { display: inline-flex; align-items: center; gap: 6px; }
 .ai-plan-strip p { margin: 4px 0; line-height: 1.55; }
-.ai-plan-note { margin: 0; }
-.ai-coach-facts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.ai-coach-facts li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
-.ai-coach-facts li > svg { grid-row: span 2; width: 18px; height: 18px; }
-.ai-coach-facts li > span { font-size: .8rem; color: var(--muted); }
-.ai-coach-body { margin-top: 12px; }
-.ai-coach-body p { margin: 0 0 6px; line-height: 1.6; }
-.ai-coach-headline { font-weight: 600; }
-.ai-coach-actions { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; }
-.ai-coach-actions li { line-height: 1.5; }
-.ai-coach-actions .btn { margin-left: 8px; vertical-align: middle; }
 .ai-picks { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 12px; }
 .ai-picks li.is-seen { opacity: .8; }
 .ai-picks a { font-weight: 600; }
@@ -4364,7 +4353,6 @@ body.tour-open .ai-moment { visibility: hidden; }
 .jr-ai-goal.is-lead { margin: 10px 0 0; font-size: .92rem; }
 .jr-ai-reason { display: flex; align-items: flex-start; gap: 6px; margin: 2px 0 4px; font-size: .84rem; line-height: 1.45; color: var(--muted); }
 .jr-ai-reason > svg { flex: none; width: 13px; height: 13px; margin-top: 3px; }
-@media (max-width: 980px) { .ai-coach-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .jd-ai-grid { grid-template-columns: minmax(0, 1fr); } .jd-ai-head, .ai-coach-head { flex-wrap: wrap; } }
 
 /* --- 6.7: AI exam drafts for administrators */
@@ -4405,15 +4393,284 @@ body.tour-open .ai-moment { visibility: hidden; }
 @media (max-width: 720px) { .aiq-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* --- 6.8.1: the learner's AI tokens, one button in the Assistant header and its detail view */
-.assistant-head-btn.is-quota { gap: 3px; padding: 0 7px; border-color: var(--border); font-variant-numeric: tabular-nums; }
-.assistant-head-btn.is-quota.is-ok { color: var(--good); }
-.assistant-head-btn.is-quota.is-warn { color: var(--warn); background: var(--warn-bg); }
-.assistant-head-btn.is-quota.is-bad { color: var(--bad); background: var(--bad-bg); }
-.assistant-head-btn.is-quota[aria-pressed="true"] { border-color: currentColor; }
-.aiq-detail { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }
-.aiq-detail-head { display: flex; }
-.aiq-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 10px 12px; border-radius: 10px; font-size: .85rem; line-height: 1.5; background: var(--surface-2); }
-.aiq-note > svg { flex: none; width: 14px; height: 14px; margin-top: 3px; }
-.aiq-note.is-bad { background: var(--bad-bg); color: var(--bad); }
-.aiq-tips { padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--border); font-size: .85rem; }
-.aiq-tips ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+/* 6.8.2: the Assistant header, tidied. A two-line title that never gets cut, the token pill with a thin bar of what is
+   left, "new" and "history" as one group of square icon buttons, and the close button set apart by a divider. */
+.assistant-head .assistant-title { gap: 10px; }
+.assistant-title-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.assistant-title-text strong { font-size: 1rem; white-space: nowrap; }
+.assistant-title-text small { margin-top: 2px; font-size: .72rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); white-space: nowrap; }
+.assistant-head .assistant-actions { gap: 6px; }
+.assistant-head .assistant-head-btn.is-icon { justify-content: center; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 10px; }
+.assistant-head .assistant-head-btn.is-icon svg { width: 17px; height: 17px; }
+.assistant-head-group { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.assistant-head-group .assistant-head-btn.is-new { border-color: transparent; background: transparent; box-shadow: none; color: var(--brand); }
+.assistant-head-group .assistant-head-btn[aria-pressed="true"] { background: var(--navy-100); color: var(--brand); }
+.assistant-head-sep { width: 1px; height: 22px; background: var(--border); }
+.assistant-head .assistant-head-btn.is-close { color: var(--muted); }
+.assistant-head .assistant-head-btn.is-close:hover { background: var(--bad-bg); color: var(--bad); }
+.assistant-head .assistant-head-btn.is-quota { position: relative; gap: 4px; height: 34px; min-height: 34px; padding: 0 11px 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: .8rem; font-variant-numeric: tabular-nums; overflow: hidden; }
+.assistant-head .assistant-head-btn.is-quota svg { width: 14px; height: 14px; }
+.assistant-quota-bar { position: absolute; left: 10px; right: 10px; bottom: 5px; height: 2px; border-radius: 2px; background: var(--border); }
+.assistant-quota-bar i { display: block; width: var(--left, 0%); height: 100%; border-radius: inherit; background: currentColor; }
+.assistant-head .assistant-head-btn.is-quota.is-ok { color: var(--good); }
+.assistant-head .assistant-head-btn.is-quota.is-warn { border-color: transparent; background: var(--warn-bg); color: var(--warn); }
+.assistant-head .assistant-head-btn.is-quota.is-bad { border-color: transparent; background: var(--bad-bg); color: var(--bad); }
+.assistant-head .assistant-head-btn.is-quota.is-paused { border-color: transparent; background: var(--chip); color: var(--muted); }
+.assistant-head .assistant-head-btn.is-quota[aria-pressed="true"] { border-color: currentColor; }
+/* 6.8.2: the token detail view */
+/* The panel body clips; like the chat log and the history list, the detail view scrolls itself. */
+.aiq-detail { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; padding: 12px 14px 18px; overflow-y: auto; overscroll-behavior: contain; }
+.aiq-detail > * { flex: none; }
+.aiq-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 32px; padding: 0 10px 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--brand); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.aiq-back svg { width: 15px; height: 15px; transform: rotate(180deg); }
+.aiq-back:hover { background: var(--navy-100); }
+.aiq-hero { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-xs); }
+.aiq-ring-box { position: relative; flex: none; width: 84px; height: 84px; }
+.aiq-ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+.aiq-ring circle { fill: none; stroke-width: 8; }
+.aiq-ring-track { stroke: var(--border); }
+.aiq-ring-fill { stroke-linecap: round; }
+.aiq-ring.is-good .aiq-ring-fill { stroke: var(--good); }
+.aiq-ring.is-warn .aiq-ring-fill { stroke: var(--warn); }
+.aiq-ring.is-bad .aiq-ring-fill { stroke: var(--bad); }
+.aiq-ring-label { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; }
+.aiq-ring-label b { font-size: 1.1rem; }
+.aiq-ring-label small { font-size: .68rem; color: var(--muted); }
+.aiq-hero-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.aiq-eyebrow { font-size: .75rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); text-transform: uppercase; }
+.aiq-big { font-size: 1.6rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.aiq-big small { font-size: .9rem; font-weight: 500; color: var(--muted); }
+.aiq-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.aiq-facts li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: var(--surface-2); font-size: .76rem; color: var(--muted); }
+.aiq-facts li svg { width: 12px; height: 12px; }
+.aiq-facts li b { color: var(--text); font-weight: 600; }
+.aiq-service { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); font-size: .85rem; line-height: 1.45; }
+.aiq-service > svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--brand); }
+.aiq-service > div { display: flex; flex-direction: column; gap: 2px; }
+.aiq-service span { color: var(--muted); }
+.aiq-service.is-paused { border-color: color-mix(in srgb, var(--warn) 35%, var(--border)); background: var(--warn-bg); }
+.aiq-service.is-paused > svg { color: var(--warn); }
+.aiq-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.aiq-section-head h3 { margin: 0; font-size: .9rem; }
+.aiq-uses { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.aiq-uses li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: center; }
+.aiq-use-head { display: contents; }
+.aiq-use-head span { font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aiq-use-head b { font-size: .86rem; font-variant-numeric: tabular-nums; text-align: right; }
+.aiq-use-bar { height: 6px; border-radius: 6px; background: var(--border); overflow: hidden; }
+.aiq-use-bar i { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+.aiq-uses small { font-size: .74rem; color: var(--muted); text-align: right; }
+.aiq-tips { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: .85rem; }
+.aiq-tips summary { display: flex; align-items: center; gap: 6px; padding: 10px 12px; font-weight: 600; cursor: pointer; }
+.aiq-tips summary svg { width: 14px; height: 14px; color: var(--brand); }
+.aiq-tips ul { display: grid; gap: 6px; margin: 0; padding: 0 14px 12px 30px; }
+body.assistant-is-open .fx-top { display: none; }
+
+/* --- 6.8.3: Đóng góp câu hỏi, compact list page */
+.ct-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 18px; }
+.ct-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ct-stat { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--muted); font: inherit; font-size: .85rem; }
+.ct-stat svg { width: 15px; height: 15px; }
+.ct-stat b { color: var(--text); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.ct-stat span { white-space: nowrap; }
+.ct-stat.is-warn svg { color: var(--warn); }
+.ct-stat.is-good svg { color: var(--good); }
+.ct-stat.is-bad { border-color: color-mix(in srgb, var(--bad) 30%, var(--border)); background: var(--bad-bg); }
+.ct-stat.is-bad svg, .ct-stat.is-bad b { color: var(--bad); }
+.ct-stat.is-button { cursor: pointer; }
+.ct-stat.is-button:hover { border-color: currentColor; }
+.ct-stat .ct-stat-go { width: 13px; height: 13px; opacity: .7; }
+.ct-top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ct-empty { display: flex; align-items: center; gap: 12px; padding: 18px 16px; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); }
+.ct-empty > svg { flex: none; width: 22px; height: 22px; color: var(--brand); }
+.ct-empty p { margin: 0; }
+.ct-foot { display: flex; align-items: flex-start; gap: 6px; margin: 0; }
+.ct-foot > svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+@media (max-width: 640px) {
+    .ct-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+    .ct-stats > li:not(.ct-stat) { display: contents; }
+    .ct-stat { width: 100%; padding: 0 12px; }
+    .ct-stat .ct-stat-go { display: none; }
+    .ct-top-actions, .ct-top-actions .btn { width: 100%; }
+    .ct-top-actions .btn { justify-content: center; }
+}
+
+/* 6.8.3: dialogs built with a "modal-head" (title + close button) had no style, so the close button fell onto its own
+   line. One rule for all of them: the title on the left, the close button on the right. */
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.modal-head h2 { margin: 0; min-width: 0; font-size: var(--fs-lg); }
+.modal-head .icon-btn { flex: none; }
+
+/* --- 6.8.4: Kế hoạch Career Adapt, tidier sections */
+.pa-card.is-compact { grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 10px 14px; }
+.pa-card.is-compact::before { display: none; }
+/* 6.8.6: the round Assistant avatar instead of the scaled-down robot head, which looked cut off at this size. */
+.pa-card.is-compact .pa-bot, .view-shell.has-side .pa-card.is-compact .pa-bot { display: grid; place-items: center; width: 36px; height: 36px; margin: 0; transform: none; }
+.pa-card.is-compact .pa-bot .ai-avatar { width: 36px; height: 36px; }
+.pa-card.is-compact .pa-meta strong { font-size: var(--fs-sm); line-height: 1.2; }
+.pa-card.is-compact .pa-body { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pa-card.is-compact .pa-meta { flex: none; flex-wrap: nowrap; white-space: nowrap; }
+.pa-card.is-compact .pa-trust .ic { width: 14px; height: 14px; }
+.pa-card.is-compact .pa-asks { flex: 1 1 360px; margin: 0; }
+.pa-card.is-compact .pa-role { display: none; }
+@media (max-width: 640px) {
+    .pa-card.is-compact .pa-asks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    .pa-card.is-compact .pa-asks::-webkit-scrollbar { display: none; }
+    .pa-card.is-compact .pa-ask { flex: none; white-space: nowrap; }
+}
+/* Khai báo và JD: each skill takes two short lines on wide screens: the name with its tags, then the two ladders side by side. */
+@media (min-width: 1181px) {
+    .ov-rows .ov-row { gap: 8px 12px; padding: 10px 12px; }
+    .ov-rows .ov-row + .ov-row { margin-top: 6px; }
+    .ov-rows .ov-name { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .ov-rows .ov-compare { flex-direction: row; gap: 18px; max-width: none; }
+    .ov-rows .ov-line { flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr) 12px; }
+}
+/* Khoảng cách kỹ năng: the legend and how to read the chart open from one small button under it. */
+.gap-legend-fold { margin-top: 10px; }
+.gap-legend-fold > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: pointer; list-style: none; }
+.gap-legend-fold > summary::-webkit-details-marker { display: none; }
+.gap-legend-fold > summary .ic { width: 14px; height: 14px; color: var(--brand); }
+.gap-legend-fold[open] > summary { border-color: var(--brand); color: var(--brand); }
+.gap-legend-fold > p { margin: 10px 0 6px; }
+/* Lộ trình: the "Tùy chọn" menu of the toolbar. */
+.jr-more { position: relative; }
+.jr-more > summary { list-style: none; }
+.jr-more > summary::-webkit-details-marker { display: none; }
+.jr-more[open] > summary { border-color: var(--brand); color: var(--brand); }
+.jr-more-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+.jr-more-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: var(--z-dropdown); display: grid; gap: 2px; min-width: 250px; max-width: calc(100vw - 32px); padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.jr-more-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.jr-more-item .ic { width: 16px; height: 16px; color: var(--brand); }
+.jr-more-item:hover, .jr-more-item:focus-visible { background: var(--navy-100); }
+/* Tham khảo lương: the sources button sits at the right of the list header; the rest of the list opens below it. */
+.sal-sources-btn { margin-left: auto; }
+.sal-more { margin: 12px auto 0; display: flex; }
+.sal-sources { display: grid; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.sal-sources li { display: flex; align-items: flex-start; gap: 8px; }
+.sal-sources li .ic { flex: none; width: 15px; height: 15px; margin-top: 3px; color: var(--brand); }
+/* "Xem thêm chi tiết": one row of pill buttons; what each one shows is its tooltip (and its panel's own title). */
+.pl-deck.pl-deck { display: flex; flex-wrap: wrap; gap: 8px; }
+.pl-deck .pl-deck-label { flex: 1 1 100%; margin: 4px 2px 0; }
+.pl-deck .pl-tile { gap: 8px; min-height: 40px; padding: 4px 14px 4px 5px; border-radius: 999px; }
+.pl-deck .pl-tile-icon { width: 30px; height: 30px; border-radius: 50%; }
+.pl-deck .pl-tile-icon .ic { width: 16px; height: 16px; }
+.pl-deck .pl-tile-text { flex: none; }
+.pl-deck .pl-tile-text > span { display: none; }
+.pl-deck .pl-tile-text strong { font-size: var(--fs-sm); white-space: nowrap; }
+.pl-deck .pl-tile-go .ic { width: 14px; height: 14px; }
+/* --- 6.8.6: Kết quả bài làm, one result block */
+.rs-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 22px; padding: 20px 24px; border-left: 5px solid #F2994A;
+    background: linear-gradient(110deg, color-mix(in srgb, #F2994A 9%, var(--surface)) 0%, var(--surface) 55%); }
+.rs-hero.is-pass { border-left-color: var(--good); background: linear-gradient(110deg, color-mix(in srgb, var(--good) 10%, var(--surface)) 0%, var(--surface) 55%); }
+.rs-hero .result-ring { width: 124px; height: 124px; }
+.rs-hero .result-ring strong { font-size: 34px; }
+.rs-hero-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rs-hero-kicker { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .04em; text-transform: uppercase; }
+.rs-hero-kicker .ic { width: 14px; height: 14px; color: var(--brand); }
+.rs-hero-date { margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--border); font-weight: var(--fw-semibold); letter-spacing: 0; text-transform: none; }
+.rs-hero-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; font-size: 1.45rem; line-height: 1.25; }
+.rs-hero-title .badge { display: inline-flex; align-items: center; gap: 4px; font-size: .85rem; }
+.rs-hero-title .badge .ic { width: 14px; height: 14px; }
+.rs-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rs-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: var(--fs-sm); }
+.rs-chip .ic { width: 14px; height: 14px; color: var(--brand); }
+.rs-chip b { color: var(--text); }
+.rs-chip.is-good .ic, .rs-chip.is-good b { color: var(--good); }
+.rs-chip.is-warn .ic, .rs-chip.is-warn b { color: var(--warn); }
+.rs-chip.is-focus { border-color: color-mix(in srgb, var(--brand) 35%, var(--border)); background: color-mix(in srgb, var(--brand) 7%, var(--surface)); }
+.rs-chip.is-flag { border-style: dashed; }
+.rs-hero .rs-critical { margin: 0; }
+.rs-hero-side { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 190px; }
+.rs-hero-bot { position: relative; align-self: center; width: 64px; height: 51px; margin-bottom: 2px; }
+.rs-hero-side .btn { justify-content: center; }
+@media (max-width: 1180px) { .rs-hero { grid-template-columns: auto minmax(0, 1fr); } .rs-hero-side { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; min-width: 0; } .rs-hero-bot { display: none; } .rs-hero-side .btn { flex: 1 1 180px; } }
+@media (max-width: 640px) { .rs-hero { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 18px 16px; text-align: center; } .rs-hero-main { align-items: center; } .rs-chips, .rs-hero-title { justify-content: center; } .rs-hero-side { width: 100%; } }
+/* 6.8.7: the "Vì sao" panel of a skill row */
+.rs-row > .rs-note { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; margin: 0 0 12px 48px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--brand); border-radius: var(--radius-md); background: var(--surface-2); }
+.rs-note-icon { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--brand) 12%, var(--surface)); color: var(--brand); }
+.rs-note-icon .ic { width: 15px; height: 15px; }
+.rs-note-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.rs-note-label { color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .04em; text-transform: uppercase; }
+.rs-note-body p { margin: 0; color: var(--text); font-size: var(--fs-base); line-height: 1.55; }
+.rs-note-compare { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--chip); color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.rs-note-compare .ic { width: 12px; height: 12px; }
+.rs-note-compare.is-warn { background: var(--warn-bg); color: var(--warn); }
+.rs-note-compare.is-good { background: var(--good-bg); color: var(--good); }
+.rs-note-link { align-self: center; white-space: nowrap; }
+@media (max-width: 640px) { .rs-row > .rs-note { grid-template-columns: auto minmax(0, 1fr); margin-left: 0; } .rs-note-link { grid-column: 1 / -1; justify-self: start; } }
+/* --- 6.8.8: Khai báo và JD, a light top block and steadier columns */
+.ov-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 16px 22px; border-left: 5px solid var(--brand);
+    background: linear-gradient(110deg, color-mix(in srgb, var(--brand) 9%, var(--surface)) 0%, var(--surface) 58%); }
+.ov-ring-track { stroke: color-mix(in srgb, var(--brand) 14%, var(--surface)); }
+.ov-ring-fill { stroke: var(--brand); stroke-linecap: round; }
+/* 6.8.12: fewer words: the ring holds only the fraction, one quiet line under the JD's name, three small pills. */
+.ov-hero-ring { position: relative; flex: none; display: grid; width: 76px; height: 76px; place-items: center; }
+.ov-hero-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ov-hero-ring circle { fill: none; stroke-width: 8; }
+.ov-hero-ring b { position: relative; color: var(--text); font-size: 1.2rem; }
+.ov-hero-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ov-hero h2 { margin: 0; font-size: 1.3rem; line-height: 1.3; }
+.ov-hero-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.ov-hero-sub strong { color: var(--brand); font-weight: var(--fw-semibold); }
+.ov-hero-sub > * + *::before { margin: 0 8px; color: var(--border-strong); content: "·"; }
+.ov-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ov-pill { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--muted); font-size: var(--fs-sm); }
+.ov-pill b { color: var(--text); font-size: 1.05rem; }
+.ov-pill.is-warn { border-color: transparent; background: var(--warn-bg); color: var(--warn); }
+.ov-pill.is-warn b { color: var(--warn); }
+@media (max-width: 1180px) { .ov-hero { grid-template-columns: auto minmax(0, 1fr); } .ov-pills { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .ov-hero { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 18px 16px; text-align: center; } .ov-hero-main { align-items: center; } .ov-hero-sub, .ov-pills { justify-content: center; } }
+/* The two cards: a closer ratio, and the JD card stays in view while the longer skill list scrolls past it. */
+@media (min-width: 981px) { .ov-grid.ov-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } .ov-grid > .ov-jd { position: sticky; top: calc(var(--topbar-h, 68px) + 16px); } }
+.ov-jd > .ov-verify { margin-top: 4px; }
+/* 6.8.9: the scope note under the exam's skill table, as a quiet footer line. */
+.rs-scope { display: flex; align-items: flex-start; gap: 8px; margin: 14px 0 0; padding-top: 12px; border-top: 1px dashed var(--border); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
+.rs-scope .ic { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--good); }
+/* --- 6.8.10: the light summary block (lightHero) of Khoảng cách kỹ năng and Tham khảo lương */
+.lt-hero { --lt: var(--brand); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 22px; padding: 20px 24px; border-left: 5px solid var(--lt);
+    background: linear-gradient(110deg, color-mix(in srgb, var(--lt) 10%, var(--surface)) 0%, var(--surface) 58%); }
+.lt-hero.no-visual { grid-template-columns: minmax(0, 1fr) auto; }
+.lt-hero.is-teal { --lt: #0E9F8E; }
+.lt-hero.is-green { --lt: var(--good); }
+.lt-hero-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lt-hero-kicker { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: .04em; text-transform: uppercase; }
+.lt-hero-kicker .ic { width: 14px; height: 14px; color: var(--lt); }
+.lt-hero h2 { margin: 0; font-size: 1.35rem; line-height: 1.3; }
+.lt-hero-sub { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.lt-hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lt-hero-meta li { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); }
+.lt-hero-meta .ic { width: 14px; height: 14px; color: var(--lt); }
+.lt-hero-stats { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(100px, auto)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lt-hero-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.lt-hero-stat .ic { width: 15px; height: 15px; color: var(--lt); }
+.lt-hero-stat b { color: var(--text); font-size: 1.3rem; line-height: 1.2; }
+.lt-hero-stat span { color: var(--muted); font-size: var(--fs-xs); }
+.lt-hero-stat.is-muted b { color: var(--muted); font-size: 1.05rem; }
+.lt-ring { position: relative; width: 104px; height: 104px; }
+.lt-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.lt-ring circle { fill: none; stroke-width: 8; }
+.lt-ring-track { stroke: color-mix(in srgb, var(--lt) 16%, var(--surface)); }
+.lt-ring-fill { stroke: var(--lt); stroke-linecap: round; }
+.lt-ring > span { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; }
+.lt-ring b { color: var(--text); font-size: 1.45rem; }
+.lt-ring small { max-width: 72px; color: var(--muted); font-size: .66rem; }
+/* Tham khảo lương: the salary range as the block's picture. */
+.sal-hero-range { max-width: 520px; margin-top: 4px; }
+.sal-hero-track { position: relative; height: 10px; margin-top: 30px; border-radius: 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--good) 25%, var(--surface)), var(--good)); }
+.sal-hero-mark { position: absolute; top: -5px; width: 4px; height: 20px; margin-left: -2px; border-radius: 2px; background: var(--text); }
+.sal-hero-mark span { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: var(--radius-pill); background: var(--text); color: var(--surface); font-size: .72rem; font-weight: var(--fw-semibold); white-space: nowrap; }
+.sal-hero-ends { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+@media (max-width: 1180px) { .lt-hero { grid-template-columns: auto minmax(0, 1fr); } .lt-hero.no-visual { grid-template-columns: minmax(0, 1fr); } .lt-hero-stats { grid-column: 1 / -1; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); } }
+@media (max-width: 640px) { .lt-hero { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 18px 16px; text-align: center; } .lt-hero-main { align-items: center; width: 100%; } .lt-hero-meta { justify-content: center; } .lt-hero-stats { width: 100%; } .sal-hero-range { width: 100%; } }
+/* --- 6.8.11: Khoảng cách kỹ năng without a top block: the verdict and two shares in the main card's head. */
+.gap-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 4px 0 14px; padding: 12px 14px; border-radius: var(--radius-md); background: linear-gradient(110deg, color-mix(in srgb, #0E9F8E 9%, var(--surface)), var(--surface-2)); }
+.gap-verdict { display: flex; flex-direction: column; gap: 2px; margin: 0; min-width: 0; }
+.gap-verdict strong { font-size: var(--fs-md); }
+.gap-shares { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gap-share { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--muted); font-size: var(--fs-sm); }
+.gap-share .ic { width: 14px; height: 14px; color: #0E9F8E; }
+.gap-share b { color: var(--text); }
+.gap-share.is-muted b { color: var(--muted); }
+/* Nhắc nhở without a top block: the one-line status under the inbox title. */
+.rm-summary { margin: 2px 0 0; }

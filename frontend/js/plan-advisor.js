@@ -6,8 +6,7 @@
  * computes, scores or changes anything, and its words are fixed per section.
  */
 import { esc } from "./core.js";
-import { expressiveHead } from "./faces.js";
-import { icon } from "./icons.js";
+import { aiAvatar, icon } from "./icons.js";
 import { translateText } from "./translate.js";
 import { askAssistant } from "./assistant.js";
 
@@ -68,12 +67,11 @@ export function planAdvisor(section) {
     const advice = ADVICE[section];
     if (!advice) return "";
     const chips = advice.asks.map((ask, index) => `<button type="button" class="pa-ask${index === 0 ? " is-primary" : ""}" data-pa-index="${index}">${icon(ask.icon)}<span>${esc(ask.label)}</span></button>`).join("");
-    return `<section class="pa-card" data-pa-section="${esc(section)}" aria-label="Trợ lý AI của mục này">
-        <div class="pa-bot" aria-hidden="true"><span class="pa-halo"></span>${expressiveHead("happy", "pa-head")}</div>
+    // 6.8.4: one compact row. What the strip does and that it only reads the learner's data stay as tooltips.
+    return `<section class="pa-card is-compact" data-pa-section="${esc(section)}" aria-label="Trợ lý AI của mục này">
+        <div class="pa-bot" aria-hidden="true">${aiAvatar("md")}</div>
         <div class="pa-body">
-            <div class="pa-top"><p class="pa-meta">${icon("sparkles")}<strong>Trợ lý CareerAdapt AI</strong><span class="pa-role">${esc(advice.role)}</span></p>
-                <span class="pa-trust">${icon("shield")}<span>Chỉ đọc dữ liệu của bạn</span></span></div>
-            <p class="pa-text">${esc(advice.text)}</p>
+            <p class="pa-meta" title="${esc(advice.text)}"><strong>Trợ lý AI</strong><span class="pa-role">${esc(advice.role)}</span><span class="pa-trust" title="Chỉ đọc dữ liệu của bạn" aria-label="Chỉ đọc dữ liệu của bạn">${icon("shield")}</span></p>
             <div class="pa-asks">${chips}<button type="button" class="pa-ask is-open" data-pa-open>${icon("chat")}<span>Hỏi điều khác</span><span class="pa-go" aria-hidden="true">${icon("arrow")}</span></button></div>
         </div>
     </section>`;
@@ -82,7 +80,7 @@ export function planAdvisor(section) {
 /** Puts the strip right under the section's hero (once per drawn page) and wires its buttons. */
 export function mountPlanAdvisor(root, section) {
     if (!root || root.querySelector(":scope > .pa-card") || !ADVICE[section]) return;
-    const hero = root.querySelector(":scope > .page-hero, :scope > .rk-hero");
+    const hero = root.querySelector(":scope > .page-hero, :scope > .rk-hero, :scope > .rs-hero, :scope > .ov-hero, :scope > .lt-hero");
     const holder = document.createElement("div");
     holder.innerHTML = planAdvisor(section);
     const card = holder.firstElementChild;

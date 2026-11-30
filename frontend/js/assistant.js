@@ -175,9 +175,10 @@ function drawQuotaButton() {
     const chip = quotaChip(state.status?.quota);
     button.hidden = !chip;
     if (!chip) return;
-    button.classList.remove("is-ok", "is-warn", "is-bad");
+    button.classList.remove("is-ok", "is-warn", "is-bad", "is-paused");
     button.classList.add(chip.tone);
     button.querySelector(".assistant-quota-text").textContent = chip.text;
+    button.style.setProperty("--left", `${chip.percent}%`);
     button.setAttribute("aria-label", chip.label);
     button.title = chip.label;
     button.setAttribute("aria-pressed", String(state.view === "quota"));
@@ -190,6 +191,7 @@ function drawQuota() {
 
 function draw() {
     drawQuotaButton();
+    panel().querySelector('[data-assistant="history"]')?.setAttribute("aria-pressed", String(state.view === "history"));
     if (state.view === "quota") { drawQuota(); return; }
     if (state.view === "history") drawHistory(); else drawChat();
 }
@@ -358,6 +360,8 @@ function setOpen(open) {
     state.open = open;
     panel().hidden = !open;
     fab().setAttribute("aria-expanded", String(open));
+    // 6.8.2: the page's back-to-top button sits where the panel is, so it steps aside while the panel is open.
+    document.body.classList.toggle("assistant-is-open", open);
     if (open) {
         draw();
         panel().querySelector("textarea").focus();

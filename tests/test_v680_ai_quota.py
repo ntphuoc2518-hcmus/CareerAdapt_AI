@@ -140,3 +140,16 @@ def test_every_task_the_code_sends_to_the_ai_has_a_label():
     root = Path(__file__).resolve().parents[1] / "backend"
     names = {match for path in root.rglob("*.py") for match in re.findall(r'task="([a-z_]+)"', path.read_text(encoding="utf-8"))} - {"probe"}
     assert names and all(ai_quota.task_label(name) != name for name in names), sorted(name for name in names if ai_quota.task_label(name) == name)
+
+
+def test_every_view_inside_the_assistant_panel_scrolls_itself():
+    """The panel body clips its content (overflow: hidden), so a view placed in it must scroll on its own, like the
+    chat log and the history list. The token detail did not, and could not be scrolled with the wheel or a finger."""
+    import re
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "frontend/css/app.css").read_text(encoding="utf-8")
+    assert re.search(r"\.assistant-body \{[^}]*overflow: hidden", css)
+    for selector in (".chat-log", ".chat-history", ".aiq-detail"):
+        rule = re.search(re.escape(selector) + r" \{([^}]*)\}", css).group(1)
+        assert "overflow-y: auto" in rule and "flex: 1" in rule and ("min-height: 0" in rule or selector == ".chat-history"), selector

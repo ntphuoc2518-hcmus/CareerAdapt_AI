@@ -9,11 +9,14 @@ import { startTour, wasSeen } from "../tour.js";
 import { lessonContentView } from "../lesson-content.js";
 import { mountProgressBoard } from "../progress-board.js";
 import { askAssistant } from "../assistant.js";
-import { aiPlanStrip, mountResourcePicks, mountRoadmapCoach } from "../ai-coach.js";
+import { aiPlanStrip, mountResourcePicks } from "../ai-coach.js";
 import { expressiveHead } from "../faces.js";
 import { translateText } from "../translate.js";
 
 const BASE = "#/plan/da/roadmap";
+// 6.8.4: the toolbar's "Tùy chọn" menu closes on a click elsewhere or on Escape, like any menu.
+document.addEventListener("click", event => document.querySelectorAll("details.jr-more[open]").forEach(menu => { if (!menu.contains(event.target)) menu.removeAttribute("open"); }));
+document.addEventListener("keydown", event => { if (event.key === "Escape") document.querySelectorAll("details.jr-more[open]").forEach(menu => menu.removeAttribute("open")); });
 const REASONS = {
     NO_APPROVED_RESOURCE: "Thiếu học liệu", MISSING_PREREQUISITE: "Thiếu tiên quyết", INSUFFICIENT_HOURS: "Không đủ giờ", EXCEEDS_WEEKLY_BUDGET: "Vượt giờ mỗi tuần",
     MISSING_EVIDENCE: "Thiếu bằng chứng", OUTSIDE_CATALOG: "Ngoài danh mục", NO_ACTIVITY: "Chưa có học phần", INCOMPLETE_ACTIVITY: "Thiếu thông tin", ZERO_WEEKLY_HOURS: "Không có giờ học",
@@ -231,6 +234,9 @@ async function overviewPage() {
     const panels = overviewPanels(data);
     const button = (key, tone = "btn-secondary", label = null, extra = "") => panels[key]
         ? `<button class="btn ${tone} btn-sm" type="button" data-act="jr-panel" data-panel="${key}" ${extra}>${icon(panels[key][0])}<span>${label || panels[key][1]}</span></button>` : "";
+    // 6.8.4: what is not used every day sits in one "Tùy chọn" menu, so the toolbar keeps the next lesson and this week.
+    const menuItem = (key, label = null) => panels[key]
+        ? `<button class="jr-more-item" type="button" data-act="jr-panel" data-panel="${key}">${icon(panels[key][0])}<span>${label || panels[key][1]}</span></button>` : "";
     const session = data.current_session;
     const sessionChip = session ? `<a class="btn btn-sm jr-session-chip ${session.status === "RUNNING" ? "is-running" : ""}" href="${BASE}/lesson/${esc(session.activity_id)}">${icon(session.status === "RUNNING" ? "clock" : "pause")}<span>${session.status === "RUNNING" ? "Đang bấm giờ" : "Phiên đang tạm dừng"}</span><span class="jr-session-time" data-session-clock data-elapsed="${session.elapsed_seconds}" data-running="${session.status === "RUNNING" ? 1 : 0}">${clockText(session.elapsed_seconds)}</span></a>` : "";
     const finished = data.lessons_total && data.lessons_done === data.lessons_total;
@@ -241,24 +247,23 @@ async function overviewPage() {
                 <span class="meter jr-toolbar-meter" role="img" aria-label="${data.percent}%"><span style="width:${data.percent}%"></span></span></div>
             <div class="jr-toolbar-btns">
                 ${next ? `<button class="btn btn-primary btn-sm jr-next" type="button" data-act="jr-panel" data-panel="next">${icon("play")}<span>Học tiếp:</span><span class="jr-next-title">${esc(next.title)}</span></button>` : button("next", "btn-primary")}
-                ${sessionChip}${button("week")}${button("summary")}
+                ${sessionChip}${button("week")}
                 ${data.behind ? button("behind", "btn-secondary jr-btn-warn", `Chậm lịch ${data.behind.days} ngày`) : ""}
-                ${button("final")}${data.unscheduled?.length ? button("unscheduled", "btn-secondary", `Chưa xếp được (${data.unscheduled.length})`) : ""}${button("history")}
-                <a class="btn btn-secondary btn-sm" href="#pb-slot" data-act="pb-jump">${icon("trophy")}<span>Bảng xếp hạng học tập</span></a>
-                <button class="btn btn-ghost btn-sm" type="button" data-act="replan">${icon("refresh")}<span>Cập nhật lộ trình</span></button>
+                <details class="jr-more"><summary class="btn btn-secondary btn-sm">${icon("grid")}<span>Tùy chọn</span>${data.unscheduled?.length ? `<span class="jr-more-dot" aria-label="Có hoạt động chưa xếp được"></span>` : ""}</summary>
+                    <div class="jr-more-menu">${menuItem("summary")}${menuItem("final")}${data.unscheduled?.length ? menuItem("unscheduled", `Chưa xếp được (${data.unscheduled.length})`) : ""}${menuItem("history")}
+                        <button class="jr-more-item" type="button" data-act="pb-open">${icon("trophy")}<span>Bảng xếp hạng học tập</span></button>
+                        <button class="jr-more-item" type="button" data-act="replan">${icon("refresh")}<span>Cập nhật lộ trình</span></button></div></details>
             </div>
         </section>
-        ${aiPlanStrip(data)}<section class="card ai-coach" id="ai-coach" aria-live="polite"></section>
-        <section class="stack-sm">${sectionHead("calendar", "Các tuần học", "Bấm vào một tuần để xem chủ đề và bài học.", `<span class="badge badge-muted">${data.total_weeks} tuần · ${data.lessons_total} bài</span>`)}
+        ${aiPlanStrip(data)}
+        <section class="stack-sm">${sectionHead("calendar", "Các tuần học", "", `<span class="badge badge-muted">${data.total_weeks} tuần · ${data.lessons_total} bài</span>`)}
             ${data.weeks.length ? `<div class="jr-weeks">${data.weeks.map(weekTile).join("")}</div>` : `<div class="card">${emptyView("Không có bài học cần xếp", "Bạn đã đạt mục tiêu trên các kỹ năng đã đo, hoặc xem nút Chưa xếp được.")}</div>`}</section>
-        <div id="pb-slot"></div>
         ${rhythmCard(data.rhythm)}</div>`);
     startSessionClocks();
-    mountProgressBoard(document.getElementById("pb-slot")); // 6.1: compared on how people study, not on skill levels
-    mountRoadmapCoach(document.getElementById("ai-coach")); // 6.6: the AI follows the roadmap
     register({
         actions: {
             "jr-panel": element => {
+                element.closest("details")?.removeAttribute("open");
                 const panel = panels[element.dataset.panel];
                 if (!panel) return;
                 const [name, title, body, subtitle] = panel;
@@ -267,8 +272,15 @@ async function overviewPage() {
                     <button class="icon-btn jr-modal-close" type="button" data-close-modal aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
                     <div class="jr-modal-body">${body}</div></div>`, { wide: true });
             },
-            "pb-jump": (element, event) => { event?.preventDefault(); document.getElementById("pb-slot")?.scrollIntoView({ behavior: "smooth", block: "start" }); },
+            "pb-open": element => {
+                element.closest("details")?.removeAttribute("open");
+                openModal(`<div class="jr-modal is-board"><div class="jr-modal-head">${tile("trophy", "brand")}<div><h2>Bảng xếp hạng học tập</h2><p class="sub small">So sánh giờ học, ngày học, bài kiểm tra và bài đã đạt</p></div>
+                    <button class="icon-btn jr-modal-close" type="button" data-close-modal aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+                    <div class="jr-modal-body"><div id="pb-slot"></div></div></div>`, { wide: true });
+                mountProgressBoard(document.getElementById("pb-slot")); // 6.1: compared on how people study, not on skill levels
+            },
             replan: async element => {
+                element.closest("details")?.removeAttribute("open");
                 if (!(await confirmDialog("Cập nhật lộ trình?", "Các bài còn lại được xếp lại từ hôm nay theo mức đã xác thực hiện tại. Bài đã hoàn thành, thời gian học, lịch ôn tập và lịch sử được giữ nguyên; phiên bản cũ vẫn lưu trong lịch sử lộ trình.", { confirmLabel: "Cập nhật" }))) return;
                 await withBusy(element, async () => {
                     const result = await api("/me/journey/replan", { method: "POST" });

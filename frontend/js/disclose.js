@@ -53,7 +53,7 @@ export function disclose(root, key, groups) {
     const deck = document.createElement("nav");
     deck.className = "pl-deck";
     deck.setAttribute("aria-label", "Thông tin trong mục này");
-    deck.innerHTML = `<p class="pl-deck-label">${icon("sparkles")}<span>Xem thêm chi tiết</span></p>` + used.map((group, index) => `<button type="button" class="pl-tile is-${group.tone || ["brand", "violet", "teal", "amber"][index % 4]}" data-panel="${esc(group.id)}" id="pl-btn-${esc(key)}-${esc(group.id)}" aria-expanded="false" aria-controls="pl-${esc(key)}-${esc(group.id)}">
+    deck.innerHTML = `<p class="pl-deck-label">${icon("sparkles")}<span>Xem thêm chi tiết</span></p>` + used.map((group, index) => `<button type="button" class="pl-tile is-${group.tone || ["brand", "violet", "teal", "amber"][index % 4]}" data-panel="${esc(group.id)}" id="pl-btn-${esc(key)}-${esc(group.id)}" title="${esc(group.hint)}" aria-expanded="false" aria-controls="pl-${esc(key)}-${esc(group.id)}">
         <span class="pl-tile-icon">${icon(group.icon)}</span><span class="pl-tile-text"><strong>${esc(group.title)}</strong><span>${esc(group.hint)}</span></span><span class="pl-tile-go" aria-hidden="true">${icon("arrow")}</span></button>`).join("");
     const host = document.createElement("div");
     host.className = "pl-panels";

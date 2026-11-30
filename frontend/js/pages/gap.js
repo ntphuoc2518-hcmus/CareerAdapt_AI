@@ -2,7 +2,6 @@
 import { api, esc, fmtDate, openModal, REQUIREMENT_TYPES, register, setView, skillName, SOURCE_TYPES } from "../core.js";
 import { icon, tile } from "../icons.js";
 import { gapChart } from "../charts.js";
-import { pageHero } from "../hero.js";
 import { revealPanelOf } from "../disclose.js";
 
 const EVIDENCE_SOURCES = { ASSESSMENT: "Bài kiểm tra Quy trình Career Adapt", MINI_TEST: "Mini-test hoặc bài kiểm tra học phần" };
@@ -175,18 +174,18 @@ function trustCard(data, policy) {
         <ul class="trust-rules sub small">${data.rules.map(rule => `<li>${esc(rule)}</li>`).join("")}</ul>${rules}</section>`;
 }
 
-function gapHero(gap) {
+/* 6.8.11: no separate top block: the chips under the title already count the skills. The verdict, the JD and the two
+   shares (evidence and readiness) sit in the head of the main card. */
+function gapSummary(gap) {
     const assessed = gap.skill_evaluations.filter(item => item.status === "ASSESSED");
     const met = assessed.filter(item => item.gap === 0).length;
     const unmet = assessed.length - met;
     const unassessed = gap.skill_evaluations.length - assessed.length;
     const title = unmet ? `Còn ${unmet} kỹ năng chưa đạt mức JD yêu cầu.` : unassessed ? `Còn ${unassessed} kỹ năng chưa có bằng chứng.` : "Bạn đã đáp ứng mọi kỹ năng JD yêu cầu.";
     const readiness = gap.readiness === null ? "Chưa mở" : `${gap.readiness}%`;
-    return pageHero({
-        tone: "teal", icon: "pulse", kicker: "Khoảng cách kỹ năng", title, text: `Mục tiêu: ${esc(gap.target?.name || "")}. So sánh mức đã xác thực với mức JD yêu cầu.`,
-        stats: [["check", "Đạt mục tiêu", met, "good"], ["target", "Còn thiếu", unmet, unmet ? "warn" : "muted"],
-            ["chart", "Độ phủ bằng chứng", `${Math.round(gap.coverage * 100)}%`], ["pulse", "Mức đáp ứng", readiness, gap.readiness === null ? "muted" : "brand"]],
-    });
+    const share = (name, label, value, hint, tone = "") => `<li class="gap-share ${tone}" title="${hint}">${icon(name)}<span>${label}</span><b>${value}</b></li>`;
+    return `<div class="gap-summary"><p class="gap-verdict"><strong>${title}</strong>${gap.target?.name ? `<span class="sub small">Mục tiêu: ${esc(gap.target.name)}</span>` : ""}</p>
+        <ul class="gap-shares">${share("chart", "Độ phủ bằng chứng", `${Math.round(gap.coverage * 100)}%`, "Phần trọng số JD đã có bài làm làm bằng chứng")}${share("pulse", "Mức đáp ứng", readiness, "Phần trọng số JD đã đạt mức yêu cầu", gap.readiness === null ? "is-muted" : "")}</ul></div>`;
 }
 
 export async function renderGap() {
@@ -197,9 +196,9 @@ export async function renderGap() {
         return;
     }
     // Order: the gaps as a chart, the evidence behind each row, then what to do next beside how ready you are.
-    setView(`<div class="stack">${gapHero(gap)}
-        <section class="card gap-card gap-main"><div class="gap-main-head">${sectionHeadSmall("pulse", "Khoảng cách theo từng kỹ năng")}${gapCounts(gap)}</div>
-            <p class="sub small">Mỗi kỹ năng có ba bậc, từ mức 0 lên mức 3. Rê chuột để xem chi tiết; bấm vào một kỹ năng để mở dòng của nó trong bảng chi tiết.</p><div id="gap-chart"></div>${nextStep(gap)}</section>
+    setView(`<div class="stack">
+        <section class="card gap-card gap-main"><div class="gap-main-head">${sectionHeadSmall("pulse", "Khoảng cách theo từng kỹ năng")}${gapCounts(gap)}</div>${gapSummary(gap)}
+            <div id="gap-chart"></div>${nextStep(gap)}</section>
         ${detailTable(gap)}
         <div class="gap-split">${priorityCard(gap)}${readinessCard(gap)}</div>
         <div id="assessment-trust"></div>

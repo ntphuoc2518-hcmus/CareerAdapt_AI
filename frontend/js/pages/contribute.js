@@ -1,7 +1,6 @@
 /** Đóng góp câu hỏi (5.35): experts write questions, the server checks them, an administrator approves. */
-import { alertBox, api, confirmDialog, emptyView, esc, fmtDateTime, register, setView, skillName, toast, withBusy } from "../core.js";
+import { alertBox, api, app, confirmDialog, esc, fmtDateTime, openModal, register, setView, skillName, toast, withBusy } from "../core.js";
 import { icon } from "../icons.js";
-import { pageHero } from "../hero.js";
 import { BANK_NAMES, LEVEL_NAMES, englishFields, eventsView, questionPreview, questionText, statusPill, validationView } from "../contribution-view.js";
 
 const BASE = "#/contribute";
@@ -49,23 +48,35 @@ function listRow(item) {
         <span class="sub small nowrap">${fmtDateTime(item.updated_at)}</span></li>`;
 }
 
+/* 6.8.3: the list page keeps only what is used every time (the counts, the two "write" buttons, your questions).
+   The coverage tables open from a button, in a dialog with one tab per bank. */
+function coverageDialog(data, bank = "exam") {
+    const tab = (value, label) => `<button type="button" class="adm-chip" data-act="ct-coverage" data-bank="${value}" aria-pressed="${value === bank}">${label}</button>`;
+    openModal(`<div class="modal-head"><h2>Số câu theo ô kỹ năng × độ khó</h2><button class="icon-btn" type="button" data-close-modal aria-label="Đóng">✕</button></div>
+        <div class="stack-sm"><div class="adm-chips" role="group" aria-label="Ngân hàng câu hỏi">${tab("exam", "Đề thi")}${tab("test", "Trắc nghiệm")}</div>
+            ${coverageGrid(data.coverage, bank)}<p class="sub small">Ô đỏ chỉ có một câu: mức kỹ năng ở ô đó đang được kết luận từ đúng câu ấy.</p></div>`, { wide: true });
+}
+
 async function listPage() {
     const [data, mine] = await Promise.all([loadMeta(), api("/contributions/mine")]);
     const count = status => mine.filter(item => item.status === status).length;
     const lowCells = Object.values(data.coverage.exam).reduce((total, levels) => total + Object.values(levels).filter(value => value <= 1).length, 0);
-    setView(`<div class="stack">
-        ${pageHero({ tone: "violet", icon: "write", kicker: "Đóng góp câu hỏi", title: lowCells ? `Đề thi còn ${lowCells} ô kỹ năng × độ khó chỉ có một câu.` : "Mọi ô của đề thi đã có từ hai câu trở lên.",
-            text: "Câu hỏi do chuyên gia viết. Hệ thống tự kiểm tra đáp án mẫu trên bốn bộ dữ liệu, rồi một quản trị viên khác duyệt trước khi dùng.",
-            stats: [["file", "Bản nháp", count("DRAFT") + count("CHANGES_REQUESTED"), "muted"], ["clock", "Chờ duyệt", count("SUBMITTED"), "warn"], ["check", "Đã xuất bản", count("APPROVED"), "good"], ["target", "Ô còn 1 câu", lowCells, lowCells ? "bad" : "good"]] })}
-        <div class="ct-layout">
-            <section class="card"><div class="ct-head"><h2 class="h-ic">${icon("file")}<span>Câu hỏi của bạn</span></h2>
-                <div class="row"><a class="btn btn-primary btn-sm" href="${BASE}/new-exam">${icon("pen")}<span>Viết câu đề thi</span></a><a class="btn btn-secondary btn-sm" href="${BASE}/new-test">${icon("quiz")}<span>Viết câu trắc nghiệm</span></a></div></div>
-                ${mine.length ? `<ul class="ct-list">${mine.map(listRow).join("")}</ul>` : emptyView("Chưa có câu nào", "Bắt đầu bằng một ô đang thiếu câu trong bảng bên cạnh.")}</section>
-            <aside class="stack">
-                <section class="card"><h2 class="h-ic">${icon("grid")}<span>Số câu đề thi theo ô</span></h2><p class="sub small">Ô đỏ chỉ có một câu: mức kỹ năng ở ô đó đang được kết luận từ đúng câu ấy.</p>${coverageGrid(data.coverage, "exam")}</section>
-                <section class="card"><h2 class="h-ic">${icon("quiz")}<span>Số câu trắc nghiệm theo ô</span></h2>${coverageGrid(data.coverage, "test")}</section>
-            </aside>
-        </div></div>`);
+    const stat = (name, label, value, tone) => `<li class="ct-stat is-${tone}">${icon(name)}<b>${value}</b><span>${label}</span></li>`;
+    const admin = app.user?.role === "admin";
+    setView(`<div class="stack ct-page">
+        <section class="card ct-top">
+            <ul class="ct-stats">${stat("file", "Bản nháp", count("DRAFT") + count("CHANGES_REQUESTED"), "muted")}${stat("clock", "Chờ duyệt", count("SUBMITTED"), "warn")}${stat("check", "Đã xuất bản", count("APPROVED"), "good")}
+                <li><button type="button" class="ct-stat is-${lowCells ? "bad" : "good"} is-button" data-act="ct-coverage" data-bank="exam" title="Xem số câu theo từng ô">${icon("grid")}<b>${lowCells}</b><span>Ô còn 1 câu</span>${icon("arrow", "ct-stat-go")}</button></li></ul>
+            <div class="ct-top-actions">
+                <a class="btn btn-primary btn-sm" href="${BASE}/new-exam">${icon("pen")}<span>Viết câu đề thi</span></a>
+                <a class="btn btn-secondary btn-sm" href="${BASE}/new-test">${icon("quiz")}<span>Viết câu trắc nghiệm</span></a>
+                ${admin ? `<a class="btn btn-ghost btn-sm" href="#/admin/contributions" title="Quản trị: soạn đề thi nháp bằng AI">${icon("sparkles")}<span>Tạo bằng AI</span></a>` : ""}
+            </div>
+        </section>
+        <section class="card"><div class="ct-head"><h2 class="h-ic">${icon("file")}<span>Câu hỏi của bạn</span></h2><span class="sub small">${mine.length} câu</span></div>
+            ${mine.length ? `<ul class="ct-list">${mine.map(listRow).join("")}</ul>` : `<div class="ct-empty">${icon("inbox")}<p>Chưa có câu nào. Bấm <strong>Viết câu đề thi</strong> để bắt đầu.</p></div>`}</section>
+        <p class="sub small ct-foot">${icon("info")}<span>Câu hỏi do chuyên gia viết; hệ thống tự kiểm tra đáp án mẫu trên bốn bộ dữ liệu, rồi quản trị viên duyệt trước khi dùng.</span></p></div>`);
+    register({ actions: { "ct-coverage": element => coverageDialog(data, element.dataset.bank || "exam") } });
 }
 
 /* --- Editor ------------------------------------------------------------------------------------------------- */
