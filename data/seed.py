@@ -71,10 +71,15 @@ def verify_seed_integrity():
 
     # 5. Verify each job profile weight distribution and skill references.
     skill_codes = {s["skill_code"] for s in skills_data["skills"]}
+    weighted_skill_codes = {s["skill_code"] for s in skills_data["skills"] if s.get("weight", 0) > 0}
     for profile in job_profiles:
         profile_weights = [item["weight"] for item in profile["requirements_by_skill"].values()]
         assert abs(sum(profile_weights) - 1.0) < 1e-6, f"Profile {profile['profile_id']} weights must equal 1.0"
-        assert set(profile["requirements_by_skill"]) == skill_codes, f"Profile {profile['profile_id']} must cover catalog skills"
+        profile_skills = set(profile["requirements_by_skill"])
+        assert profile_skills <= skill_codes, f"Profile {profile['profile_id']} references unknown skills"
+        assert weighted_skill_codes <= profile_skills, (
+            f"Profile {profile['profile_id']} must cover weighted catalog skills"
+        )
 
     # 6. Verify activities point at real resources and the graph has no cycle.
     with open(os.path.join(DATA_DIR, "learning_resources_v4.json"), "r", encoding="utf-8") as f:

@@ -37,7 +37,7 @@ def _page(value: Optional[str]) -> str:
 def submit(user_id: uuid.UUID, kind: str, message: str, page: Optional[str], app_version: str) -> dict:
     text = (message or "").strip()
     if len(text) < 5:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Hãy viết ít nhất 5 ký tự để nhóm hiểu góp ý của bạn.")
+        raise HTTPException(status_code=422, detail="Hãy viết ít nhất 5 ký tự để nhóm hiểu góp ý của bạn.")
     since = (utcnow() - timedelta(hours=1)).isoformat()
     recent = store.db.one("SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at >= ?", (str(user_id), since))["n"]
     if recent >= PER_HOUR:

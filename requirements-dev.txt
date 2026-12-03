@@ -4,3 +4,7 @@
 # Browser tests in tests/test_ui_e2e.py. They use the installed Microsoft Edge or Google Chrome,
 # so no extra browser download is needed. Without Playwright those tests are skipped.
 playwright==1.55.0
+
+# Parallel test execution (e.g. pytest -n auto) and fast Python linting.
+pytest-xdist>=3.6.0
+ruff>=0.8.0

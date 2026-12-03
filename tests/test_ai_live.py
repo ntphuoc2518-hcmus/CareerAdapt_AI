@@ -20,7 +20,13 @@ from v5_helpers import STUDENT, STUDENT_ID, client
 ENV = dotenv_values(Path(__file__).resolve().parents[1] / ".env")
 KEY = os.getenv("LLM_API_KEY") or ENV.get("LLM_API_KEY") or ""
 PROVIDER = os.getenv("LLM_PROVIDER") or ENV.get("LLM_PROVIDER") or ""
-pytestmark = pytest.mark.skipif(os.getenv("CAREERADAPT_LIVE_AI") != "1" or not KEY or PROVIDER != "gemini", reason="Chưa có cấu hình Gemini thật, nên provider thật CHƯA được kiểm chứng.")
+pytestmark = [
+    pytest.mark.live,
+    pytest.mark.skipif(
+        os.getenv("CAREERADAPT_LIVE_AI") != "1" or not KEY or PROVIDER != "gemini",
+        reason="Chưa có cấu hình Gemini thật, nên provider thật CHƯA được kiểm chứng.",
+    ),
+]
 
 
 @pytest.fixture(autouse=True)
