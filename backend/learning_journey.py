@@ -317,12 +317,14 @@ def _learning_state(progress: Optional[dict], deciding: Optional[dict], session:
     return "NOT_STARTED"
 
 
-def lesson_states(user_id: uuid.UUID) -> dict[str, dict]:
+def lesson_states(user_id: uuid.UUID, scan: bool = True) -> dict[str, dict]:
     """Both states of every learning lesson in the current roadmap, read from the stored records."""
     from backend.lesson_checks import reconfirm_levels
 
     reconfirm_levels(user_id)
-    run_scan(user_id)
+    if scan:
+        # The reminder scan itself reads lesson states with scan=False, so it never recurses here.
+        run_scan(user_id)
     roadmap = store.roadmaps.get(user_id) or {}
     plan = roadmap.get("activity_plan") or {}
     progress = roadmap.get("activity_progress") or {}
@@ -570,12 +572,18 @@ def journey(user_id: uuid.UUID) -> Optional[dict]:
     following = next((dict(lesson, week_number=week["week_number"]) for week in weeks for lesson in (item for topic in week["topics"] for item in topic["lessons"]) if lesson["learning_state"] != "COMPLETED"), None)
     from backend import final_assessment
 
+    final_state = final_assessment.status_for(user_id, states)
+    all_lessons_done = bool(total > 0 and done == total)
+    roadmap_completed = bool(all_lessons_done and final_state.get("passed_attempt_id"))
+    roadmap_stage = "COMPLETED" if roadmap_completed else ("FINAL_REQUIRED" if all_lessons_done else "LEARNING")
+
     return {
         "roadmap_version": roadmap.get("roadmap_version"), "target": roadmap.get("target"), "start_date": roadmap.get("start_date"),
         "expected_end_date": weeks[-1]["end_date"] if weeks else None, "total_weeks": len(weeks), "weekly_hours_budget": roadmap.get("weekly_hours_budget"),
         "lessons_total": total, "lessons_done": done, "percent": round(100 * done / total) if total else 0,
+        "roadmap_completed": roadmap_completed, "roadmap_stage": roadmap_stage,
         "study_seconds": sum(item["study_seconds"] for item in states.values()),
-        "waiting_checks": len(waiting), "due_reviews": sum(1 for item in states.values() if item["review_state"] == "DUE"),
+        "waiting_checks": len(waiting), "due_reviews": sum(item["review_state"] == "DUE" for item in states.values()),
         "pending_completion_checks": sum(1 for item in states.values() if item["learning_state"] in ("PENDING_CHECK", "NEEDS_REVIEW")),
         "next_lesson": following, "weeks": weeks, "current_session": session_view(current_session(user_id)),
         "planned_by": schedule.get("planned_by", "RULES"), "ai_plan": schedule.get("ai_plan"),
@@ -584,7 +592,7 @@ def journey(user_id: uuid.UUID) -> Optional[dict]:
                              "learning_state": states.get(activity_id, {}).get("learning_state"), "review_state": states.get(activity_id, {}).get("review_state"), "review_due_at": states.get(activity_id, {}).get("review_due_at")}
                             for activity_id, entry in (roadmap.get("activity_plan") or {}).items() if entry.get("carried_over")],
         "retired_lessons": roadmap.get("retired_lessons", []), "change_reason": roadmap.get("change_reason"), "replanned_at": roadmap.get("replanned_at"),
-        "final": final_assessment.status_for(user_id, states),
+        "final": final_state,
         "this_week": (current_week := this_week(user_id, weeks, today, preferences["timezone"], roadmap.get("weekly_hours_budget"))),
         "rhythm": (rhythm := study_rhythm(user_id, today, preferences["timezone"], roadmap.get("weekly_hours_budget"))),
         "today": today_plan(current_week, rhythm, following),
@@ -599,8 +607,22 @@ def week_detail(user_id: uuid.UUID, week_number: int) -> dict:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không có tuần này trong lộ trình hiện tại.")
     numbers = [item["week_number"] for item in overview["weeks"]]
     position = numbers.index(week_number)
-    return {**week, "previous_week": numbers[position - 1] if position else None, "next_week": numbers[position + 1] if position + 1 < len(numbers) else None,
-            "weeks_total": len(numbers), "current_session": overview["current_session"]}
+    return {
+        **week,
+        "previous_week": numbers[position - 1] if position else None,
+        "next_week": numbers[position + 1] if position + 1 < len(numbers) else None,
+        "weeks_total": len(numbers),
+        "current_session": overview["current_session"],
+        "all_weeks": [
+            {
+                "week_number": item["week_number"],
+                "state": item["state"],
+                "overdue_days": item["overdue_days"],
+                "percent": item["percent"],
+            }
+            for item in overview["weeks"]
+        ],
+    }
 
 
 def _resource_hint(activity: dict) -> dict:

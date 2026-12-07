@@ -3,6 +3,7 @@
 import { alertBox, api, confirmDialog, emptyView, esc, formatText, loadingView, newKey, register, safeUrl, setView, skillName, toast, withBusy } from "../core.js";
 import { icon, skillIcon, tile, aiAvatar } from "../icons.js";
 import { questionInput, readAnswer } from "./questions.js";
+import { remindersChanged } from "../reminders.js";
 
 const hasAnswer = value => value !== null && value !== undefined && value !== "" && !(Array.isArray(value) && !value.length);
 const backHref = kind => (kind === "LESSON_CHECK" ? "#/plan/da/roadmap" : "#/plan/da/progress");
@@ -30,10 +31,12 @@ function resultView(result, meta) {
     const lesson = meta.kind === "LESSON_CHECK";
     const weak = result.weak_topics || [];
     const strong = result.strong_topics || [];
+    const finalGate = result.final_unlocked ? `<section class="card jr-final-gate">${aiAvatar("md")}<div class="jr-final-gate-body"><span class="eyebrow-label">${icon("sparkles")}<span>Trợ lý AI · Bước bắt buộc cuối khóa</span></span><h2>Bạn đã hoàn thành toàn bộ bài học các tuần!</h2><p>Hệ thống đã mở <strong>Bài đánh giá tổng hợp bắt buộc cuối khóa</strong>. Vượt qua bài này bạn sẽ chính thức hoàn thành lộ trình học tập; nếu chưa đạt, bạn tiếp tục ôn tập trên lộ trình.</p><div class="row"><a class="btn btn-primary btn-sm" href="#/plan/da/roadmap/final">${icon("trophy")}<span>Làm bài đánh giá tổng hợp</span></a><a class="btn btn-secondary btn-sm" href="#/plan/da/roadmap">Xem lộ trình</a></div></div></section>` : "";
     return `<div class="stack">
         <section class="card result-hero ${passed ? "is-pass" : "is-fail"}">${tile(passed ? "trophy" : "alert", passed ? "good" : "warn")}
             <div class="result-score"><span class="score-number">${result.score}<small> / 100</small></span><span class="badge ${passed ? "badge-good" : "badge-warn"}">${passed ? "Đạt" : "Chưa đạt"}</span></div>
             <div class="result-text"><strong>${esc(result.message)}</strong><span class="sub small">${esc(result.activity_title || meta.activity_title || "")} · Ngưỡng đạt ${result.pass_threshold}/100 · ${esc(skillName(result.skill_code))}: mức ${result.previous_level ?? "chưa đánh giá"} → ${result.current_level ?? "chưa đánh giá"}</span>${result.roadmap_update?.changed ? `<span class="small"><a href="#/plan/da/roadmap">Lộ trình đã được cập nhật theo mức mới</a>: thêm ${result.roadmap_update.added.length} bài, bỏ ${result.roadmap_update.removed.length} bài.</span>` : ""}</div></section>
+        ${finalGate}
         <div class="grid grid-3">
             <div class="card stat-tile">${tile("check", "good", "tile-sm")}<div><span class="stat-label">Câu đúng</span><span class="stat-value">${tally.correct}</span></div></div>
             <div class="card stat-tile">${tile("alert", "bad", "tile-sm")}<div><span class="stat-label">Câu sai</span><span class="stat-value">${tally.wrong}</span></div></div>
@@ -64,6 +67,7 @@ const feedbackView = data => `<div class="ai-note">${aiAvatar("sm")}<div>${forma
 
 function showResult(result, meta) {
     setView(resultView(result, meta));
+    remindersChanged();
     register({
         actions: {
             "to-review": () => document.getElementById("answer-review")?.scrollIntoView({ behavior: "smooth" }),
@@ -124,7 +128,7 @@ export async function renderMiniTest(id) {
     const draw = () => {
         const item = items[index];
         document.getElementById("question-area").innerHTML = `<p class="sub small">Câu ${index + 1}/${items.length} · Mức ${item.level}${item.topic ? ` · ${esc(item.topic)}` : ""}</p><p class="exam-prompt" style="margin:6px 0"><strong>${esc(item.stem)}</strong></p>${item.code ? `<pre class="code">${esc(item.code)}</pre>` : ""}
-            <div class="stack-sm" style="margin-top:10px">${questionInput(item, answers[item.item_id] ?? null)}</div>${item.type === "ordering" && !hasAnswer(answers[item.item_id]) ? '<p class="sub small">Câu sắp xếp chỉ được tính là đã trả lời sau khi bạn đổi thứ tự.</p>' : ""}`;
+            <div class="stack-sm" style="margin-top:10px">${questionInput(item, answers[item.item_id] ?? null)}</div>`;
         document.getElementById("prev").disabled = index === 0;
         document.getElementById("next").disabled = index === items.length - 1;
         refresh();

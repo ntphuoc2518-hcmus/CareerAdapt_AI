@@ -153,3 +153,48 @@ def test_every_view_inside_the_assistant_panel_scrolls_itself():
     for selector in (".chat-log", ".chat-history", ".aiq-detail"):
         rule = re.search(re.escape(selector) + r" \{([^}]*)\}", css).group(1)
         assert "overflow-y: auto" in rule and "flex: 1" in rule and ("min-height: 0" in rule or selector == ".chat-history"), selector
+
+
+def test_background_embeddings_do_not_skew_average_tokens_per_call():
+    calls(1, task="task_explain_result", tokens=2574)
+    calls(13, task="embedding", tokens=7)
+    mine = client.get(f"{A}/assistant/quota", headers=STUDENT).json()
+    usage = mine["usage"]
+    assert usage["calls"] == 14 and usage["interactive_calls"] == 1
+    assert usage["background_tokens"] == 91 and usage["average_per_call"] == 2574
+    by_task = {row["task"]: row for row in usage["tasks"]}
+    assert by_task["embedding"]["background"] is True and by_task["task_explain_result"]["background"] is False
+
+
+def test_estimated_turns_left_respects_both_token_budget_and_provider_quota(monkeypatch):
+    monkeypatch.setattr(config, "AI_PROVIDER_DAILY_REQUESTS", 20, raising=False)
+    calls(16, task="assistant", tokens=1000)
+    mine = client.get(f"{A}/assistant/quota", headers=STUDENT).json()
+    # Token budget has ~484,000 left (~484 turns), but shared provider quota only has 4 requests left.
+    assert mine["provider_quota"]["remaining"] == 4
+    assert mine["usage"]["estimated_turns_left"] == 4
+
+    # Fixed standard denominator guarantees spending tokens never increases estimated_turns_left.
+    before = client.get(f"{A}/assistant/quota", headers=STUDENT).json()["usage"]["estimated_turns_left"]
+    calls(1, task="assistant", tokens=300)  # a very short call must NOT make estimated_turns_left jump up
+    after = client.get(f"{A}/assistant/quota", headers=STUDENT).json()["usage"]["estimated_turns_left"]
+    assert after <= before
+
+    # When shared system token cap is exhausted by other users, effective_remaining and turns drop to 0.
+    monkeypatch.setattr(config, "AI_DAILY_TOKENS_TOTAL", 20000)
+    calls(5, task="assistant", user_id="another-learner", tokens=1000)
+    mine2 = client.get(f"{A}/assistant/quota", headers=STUDENT).json()
+    assert mine2["usage"]["system_budget_out"] is True
+    assert mine2["usage"]["effective_remaining"] == 0 and mine2["usage"]["estimated_turns_left"] == 0
+
+
+def test_refusal_clears_on_admin_unlock_without_deleting_audit_traces():
+    refused({**gateway.quota_from(REFUSAL), "retry_seconds": 3600})
+    assert ai_quota.provider_quota()["state"] == "EXHAUSTED"
+    assert client.post(f"{A}/assistant/admin/quota/clear-refusal", headers=STUDENT).status_code == 403
+    res = client.post(f"{A}/assistant/admin/quota/clear-refusal", headers=ADMIN)
+    assert res.status_code == 200 and res.json()["cleared"] == 1
+    assert res.json()["quota"]["provider_quota"]["state"] != "EXHAUSTED"
+    # Historical refusal count stays intact in admin statistics.
+    tasks = {row["task"]: row for row in ai_quota.tasks_today()}
+    assert tasks["jd_analysis_summary"]["refused"] == 1

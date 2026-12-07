@@ -84,6 +84,18 @@ const MOMENTS = [
         asks: [{ question: title => `Bài học “${title}” trong lộ trình của tôi học những gì và vì sao nên học bây giờ?`, label: "Bài này học gì?", icon: "learn" }],
     },
     {
+        id: "roadmap-final-gate", route: /^\/plan\/[a-z]+\/roadmap$/, target: "#view .jr-final-gate", mood: "proud",
+        about: () => "Bài đánh giá tổng hợp",
+        text: () => "Bạn đã hoàn thành hết các tuần học! Giờ hãy làm Bài đánh giá tổng hợp bắt buộc cuối khóa để hoàn tất lộ trình. Muốn mình tóm tắt trọng tâm cần ôn trước khi thi không?",
+        asks: [{ question: () => "Tôi đã hoàn thành tất cả các bài học trong lộ trình và chuẩn bị làm Bài đánh giá tổng hợp bắt buộc cuối khóa. Hãy tóm tắt các kỹ năng trọng tâm theo JD của tôi và những điểm cần lưu ý trước khi thi.", label: "Ôn trọng tâm trước bài cuối khóa", icon: "trophy" }, { task: "readiness_advice", label: "Tư vấn mức sẵn sàng", icon: "target" }],
+    },
+    {
+        id: "roadmap-course-complete", route: /^\/plan\/[a-z]+\/roadmap$/, target: "#view .jr-congrats", mood: "celebrate",
+        about: () => "Hoàn thành lộ trình",
+        text: () => "Chúc mừng bạn đã vượt qua Bài đánh giá tổng hợp và chính thức hoàn thành Lộ trình học tập! Muốn mình tổng kết toàn bộ hành trình và gợi ý bước chuẩn bị ứng tuyển tiếp theo không?",
+        asks: [{ task: "journey_report", label: "Tổng hợp hành trình của tôi", icon: "route" }, { question: () => "Tôi đã hoàn thành lộ trình và đạt bài đánh giá tổng hợp. Tôi nên làm gì tiếp theo để sẵn sàng ứng tuyển vị trí trong JD?", label: "Bước tiếp theo sau khóa học", icon: "target" }],
+    },
+    {
         id: "lesson-mistakes", route: LESSON, target: "#view .jr-mistakes", mood: "encouraging", about: heading,
         read: target => target.querySelector(".jr-mistake-list strong")?.textContent.trim(),
         text: check => `Lần trước bạn chưa đạt “${check}”. Muốn mình giải thích lại phần này?`,

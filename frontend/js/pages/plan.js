@@ -112,38 +112,10 @@ function jdCard(jd, foot = "") {
         <button class="btn btn-secondary ov-ai" type="button" data-act="jd-ai">${aiAvatar("xs")}<span>Phân tích JD của tôi</span></button>${foot}</section>`;
 }
 
-/* 6.8.8: a light block in the same family as the exam result: a ring of how many declared skills already reach the
-   JD's level (self-declared, so it says so), the JD with its source facts, and three small counts. */
-function declaredFit(run) {
-    const declared = new Map(run.skills.map(item => [item.skill_code, item]));
-    const required = new Map(((run.jd || {}).requirements || []).map(item => [item.skill_code, item]));
-    const both = [...required.keys()].filter(code => declared.has(code));
-    const atLeast = both.filter(code => Number(declared.get(code).level) >= Number(required.get(code).target_level)).length;
-    return { both: both.length, atLeast, below: both.length - atLeast };
-}
-
-function overviewHero(run) {
-    const jd = run.jd || {};
-    const requirements = jd.requirements || [];
-    const source = SOURCE_TYPES[jd.source_type];
-    const fit = declaredFit(run);
-    // 6.8.12: fewer words. The section name is in the menu and the employer is in the JD's name, so only the source
-    // and the version stay, as one quiet line; the counts are small pills.
-    const meta = [source ? esc(source) : null, jd.jd_version ? `Phiên bản ${esc(String(jd.jd_version))}` : null].filter(Boolean);
-    const length = 2 * Math.PI * 30;
-    const share = fit.both ? fit.atLeast / fit.both : 0;
-    const ring = `<div class="ov-hero-ring" role="img" aria-label="Tự khai đạt JD ${fit.atLeast}/${fit.both}"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" class="ov-ring-track"/>${share > 0 ? `<circle cx="36" cy="36" r="30" class="ov-ring-fill" stroke-dasharray="${(length * share).toFixed(1)} ${length.toFixed(1)}"/>` : ""}</svg><b>${fit.atLeast}/${fit.both}</b></div>`;
-    const pill = (value, label, tone = "") => `<li class="ov-pill ${tone}"><b>${value}</b><span>${label}</span></li>`;
-    return `<section class="card ov-hero">${ring}
-        <div class="ov-hero-main"><h2>${jd.name ? esc(jd.name) : "JD chưa có tên"}</h2>
-            <p class="ov-hero-sub"><strong>Tự khai đạt JD</strong>${meta.map(text => `<span>${text}</span>`).join("")}</p></div>
-        <ul class="ov-pills">${pill(run.skills.length, "tự khai")}${pill(requirements.length, "JD yêu cầu")}${pill(fit.below, "thấp hơn JD", fit.below ? "is-warn" : "is-good")}</ul></section>`;
-}
-
 async function overview(run) {
     // 6.6: a JD the learner typed or uploaded keeps its checked AI analysis here, after the process is locked.
     const ownJd = run.jd?.source_type === "JD_USER" && run.jd.jd_id;
-    setView(`<div class="stack">${overviewHero(run)}<div class="ov-grid">${skillTable(run)}${jdCard(run.jd || {}, verifyNote(run))}</div>${ownJd ? `<section class="card jd-ai" id="jd-ai" aria-live="polite"></section>` : ""}
+    setView(`<div class="stack"><div class="ov-grid">${skillTable(run)}${jdCard(run.jd || {}, verifyNote(run))}</div>${ownJd ? `<section class="card jd-ai" id="jd-ai" aria-live="polite"></section>` : ""}
         <div class="ov-reset"><span>${icon("lock")}<span>Quy trình đã khóa từ ${fmtDateTime(run.completed_at)}</span></span><button class="btn btn-ghost btn-sm is-danger" type="button" data-act="reset">${icon("refresh")}<span>Làm lại từ đầu</span></button></div></div>`);
     if (ownJd) mountJdAnalysis(document.getElementById("jd-ai"), { jd_id: run.jd.jd_id, jd_version: run.jd.jd_version });
     register({

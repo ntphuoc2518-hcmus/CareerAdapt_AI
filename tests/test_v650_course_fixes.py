@@ -172,3 +172,34 @@ def test_the_ai_congratulates_only_on_a_completed_course():
     assert page.index("data.passed") < page.index("jr-congrats") < page.index("jr-retry")
     assert "journeyCard(data.journey, summary)" in page and '"final-journey-ai"' in page
     assert 'id: "final-complete"' in companion and '#view .jr-congrats' in companion and 'task: "journey_report"' in companion
+
+
+def test_final_assessment_is_mandatory_to_complete_the_roadmap_and_sends_ai_notification(clock):
+    sql_only()
+    before = client.get("/me/journey", headers=STUDENT).json()
+    assert before["roadmap_stage"] == "LEARNING" and before["roadmap_completed"] is False
+    assert not [r for r in client.get("/me/reminders", headers=STUDENT).json()["active"] if r["state"] == "FINAL_REQUIRED"]
+
+    # Finishing all weekly lessons unlocks the mandatory final gate and triggers the AI notification, NOT roadmap completion.
+    finish_all_lessons(clock)
+    mid = client.get("/me/journey", headers=STUDENT).json()
+    assert mid["lessons_done"] == mid["lessons_total"]
+    assert mid["roadmap_stage"] == "FINAL_REQUIRED" and mid["roadmap_completed"] is False
+    active_reminders = client.get("/me/reminders", headers=STUDENT).json()["active"]
+    assert any(r["state"] == "FINAL_REQUIRED" and r["payload"].get("final_required") for r in active_reminders)
+
+    # Failing the final assessment keeps the roadmap in FINAL_REQUIRED so the learner continues studying.
+    client.post("/me/final-assessment/start", headers=STUDENT)
+    answer_final("wrong")
+    client.post("/me/final-assessment/submit", headers=STUDENT)
+    after_fail = client.get("/me/journey", headers=STUDENT).json()
+    assert after_fail["roadmap_stage"] == "FINAL_REQUIRED" and after_fail["roadmap_completed"] is False
+
+    # Passing after the cooldown officially completes the roadmap and retires the mandatory reminder.
+    clock.advance(hours=25)
+    client.post("/me/final-assessment/start", headers=STUDENT)
+    answer_final("good")
+    client.post("/me/final-assessment/submit", headers=STUDENT)
+    done = client.get("/me/journey", headers=STUDENT).json()
+    assert done["roadmap_stage"] == "COMPLETED" and done["roadmap_completed"] is True
+    assert not [r for r in client.get("/me/reminders", headers=STUDENT).json()["active"] if r["state"] == "FINAL_REQUIRED"]

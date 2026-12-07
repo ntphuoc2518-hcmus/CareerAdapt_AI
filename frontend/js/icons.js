@@ -40,8 +40,11 @@ const PATHS = {
     logout: "M15 4h4v16h-4M10 8l-4 4 4 4m-4-4h10",
     close: "M6 6l12 12M18 6 6 18",
     minimize: "M7 9l5 5 5-5M5 19h14",
+    eye: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
     "eye-off": "M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5.5 0 9 6 9 6a16 16 0 0 1-2.6 3.3M6.3 7.6A16 16 0 0 0 3 12s3.5 6 9 6a9 9 0 0 0 4.4-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2",
     inbox: "M3 13h5l1.5 3h5l1.5-3h5M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6Z",
+    mail: "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm0 1 8 6 8-6",
+    phone: "M6.6 4h2.8l1.2 3.6-1.9 1.6a12 12 0 0 0 5.5 5.5l1.6-1.9L19.4 14v2.8A2.2 2.2 0 0 1 17.2 19C10.5 19 5 13.5 5 6.8A2.2 2.2 0 0 1 6.6 4Z",
 };
 
 /* 5.59: the main pages get their own two-tone marks (an outline plus a soft filled part) on the same 24px grid

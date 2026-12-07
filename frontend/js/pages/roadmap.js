@@ -2,7 +2,7 @@
  * Every state shown here comes from the server: study time, the lesson's two states, scores and the verdict.
  * The browser only keeps a running clock between server replies and reports a heartbeat. */
 import { alertBox, api, closeModal, confirmDialog, emptyView, esc, fmtDate, fmtDateTime, fmtHours, formData, openModal, register, safeUrl, setBar, setView, skillName, statusBadge, toast, withBusy } from "../core.js";
-import { icon, skillIcon, tile } from "../icons.js";
+import { icon, skillIcon, skillTile, tile } from "../icons.js";
 import { mountWorkspace } from "../workspaces.js";
 import { renderExamRoom, renderGradingWait, renderReview } from "./exam.js";
 import { startTour, wasSeen } from "../tour.js";
@@ -113,15 +113,34 @@ function thisWeekCard(week) {
     if (!week) return "";
     const hours = week.study_seconds / 3600;
     const budget = Number(week.budget_hours) || 0;
-    const percent = budget ? Math.min(100, Math.round((100 * hours) / budget)) : 0;
-    const when = week.is_past ? "Tuần cuối của lộ trình đã qua" : week.days_left === 1 ? "Còn 1 ngày (hôm nay là ngày cuối)" : `Còn ${week.days_left} ngày`;
+    const timePct = budget ? Math.min(100, Math.round((100 * hours) / budget)) : 0;
+    const lessonPct = week.lessons_total ? Math.min(100, Math.round((100 * week.lessons_done) / week.lessons_total)) : 100;
     const left = week.lessons.filter(lesson => lesson.learning_state !== "COMPLETED");
-    return `<section class="card jr-this-week">${sectionHead("calendar", `Tuần này: tuần ${week.week_number}`, `${fmtDate(week.start_date)} – ${fmtDate(week.end_date)} · ${when}`, `<a class="btn btn-secondary btn-sm" href="${BASE}/week/${week.week_number}">Xem tuần</a>`)}
-        <div class="jr-week-goal"><div><span class="sub small">Đã học tuần này</span><strong>${duration(week.study_seconds)}</strong><span class="sub small">trên ${fmtHours(budget)} dự kiến mỗi tuần</span></div>
-            <span class="meter jr-week-goal-meter" role="img" aria-label="${percent}%"><span style="width:${percent}%"></span></span>
-            <div><span class="sub small">Bài đã đạt</span><strong>${week.lessons_done}/${week.lessons_total}</strong></div></div>
-        ${left.length ? `<ul class="jr-week-todo">${left.map(lesson => `<li><a href="${BASE}/lesson/${esc(lesson.activity_id)}">${esc(lesson.title)}</a>${learningBadge(lesson.learning_state, lesson.level_short)}</li>`).join("")}</ul>` : `<p class="meta">${icon("check")}<span>Mọi bài của tuần này đã đạt bài kiểm tra.</span></p>`}
-        <p class="sub small">Giờ học tính từ các phiên đồng hồ học bắt đầu trong tuần; giờ học không làm thay đổi mức năng lực.</p></section>`;
+    const allDone = left.length === 0;
+    const when = week.is_past ? "Tuần cuối của lộ trình đã qua" : `Còn ${week.days_left} ngày`;
+    const pillTone = week.is_past || week.days_left <= 1 ? "is-warn" : allDone ? "is-good" : "is-brand";
+    return `<div class="jr-this-week">
+        <div class="jr-wk-hero">
+            <div class="jr-wk-meta">
+                <div class="jr-wk-heading"><strong>Tuần ${week.week_number}</strong><span class="jr-sum-status ${pillTone}">${icon(allDone ? "check" : "clock")}<span>${when}</span></span></div>
+                <span class="sub small">${fmtDate(week.start_date)} – ${fmtDate(week.end_date)}</span>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="${BASE}/week/${week.week_number}"><span>Xem tuần</span>${icon("arrow")}</a>
+        </div>
+        <div class="jr-wk-tiles">
+            <div class="jr-sum-tile">
+                <span class="jr-sum-label">${icon("clock")}<span>Đã học tuần này</span></span>
+                <strong>${duration(week.study_seconds)}${budget ? ` <small class="jr-wk-cap">/ ${fmtHours(budget)}</small>` : ""}</strong>
+                <span class="meter jr-wk-meter" role="img" aria-label="${timePct}%"><span style="width:${timePct}%"></span></span>
+            </div>
+            <div class="jr-sum-tile ${allDone ? "is-good" : ""}">
+                <span class="jr-sum-label">${icon("check")}<span>Bài đã đạt</span></span>
+                <strong>${week.lessons_done}/${week.lessons_total}</strong>
+                <span class="meter jr-wk-meter" role="img" aria-label="${lessonPct}%"><span style="width:${lessonPct}%"></span></span>
+            </div>
+        </div>
+        ${left.length ? `<div class="jr-wk-list">${left.map(lesson => `<a class="jr-wk-item" href="${BASE}/lesson/${esc(lesson.activity_id)}"><span class="jr-wk-icon" aria-hidden="true">${skillIcon(lesson.target_skill)}</span><span class="jr-wk-title">${esc(lesson.title)}</span>${learningBadge(lesson.learning_state, lesson.level_short)}<span class="jr-wk-go" aria-hidden="true">${icon("arrow")}</span></a>`).join("")}</div>` : `<div class="jr-wk-done">${icon("check")}<span>Mọi bài của tuần này đã đạt bài kiểm tra.</span></div>`}
+    </div>`;
 }
 
 /** 6.2: the final assessment as one panel: its state, the rules, the attempts so far and the one next action.
@@ -224,6 +243,37 @@ function overviewPanels(data) {
     return panels;
 }
 
+/** Mandatory final-assessment AI banner or course-completion celebration on the Roadmap overview. */
+function finalStageBanner(data) {
+    const final = data.final;
+    if (!final || !final.eligible) return "";
+    if (final.passed_attempt_id) {
+        return `<section class="card jr-congrats"><span class="jr-congrats-bot" aria-hidden="true">${expressiveHead("celebrate", "jr-congrats-head")}</span><div><span class="eyebrow-label">${icon("sparkles")}<span>Trợ lý AI · Hoàn thành khóa học</span></span><h2>Chúc mừng! Bạn đã đạt Bài đánh giá tổng hợp và hoàn thành lộ trình học tập.</h2><p>Toàn bộ các bài học tuần và bài kiểm tra tổng quát cuối khóa theo JD đã được hoàn tất.</p>
+            <div class="row"><a class="btn btn-primary btn-sm" href="${BASE}/final/result/${esc(final.passed_attempt_id)}">${icon("trophy")}<span>Xem tổng kết khóa học</span></a><a class="btn btn-secondary btn-sm" href="#/report">${icon("file")}<span>Báo cáo năng lực</span></a><button type="button" class="btn btn-ghost btn-sm" data-act="final-journey-ai">${icon("sparkles")}<span>Nhờ Trợ lý AI tổng kết hành trình</span></button></div></div></section>`;
+    }
+    if (final.current) {
+        const inProgress = final.current.status === "IN_PROGRESS";
+        return `<section class="card jr-final-gate"><span class="jr-congrats-bot is-brand" aria-hidden="true">${expressiveHead("encouraging", "jr-congrats-head")}</span><div class="jr-final-gate-body"><span class="eyebrow-label">${icon("sparkles")}<span>Trợ lý AI · Bước bắt buộc cuối khóa</span></span>
+            <h2>${inProgress ? "Bạn đang thực hiện Bài đánh giá tổng hợp cuối khóa" : "Bài đánh giá tổng hợp đang được chấm"}</h2>
+            <p>${inProgress ? "Hãy hoàn thành và nộp bài để kết thúc khóa học. Thời gian làm bài vẫn đang chạy." : "Hệ thống đang chấm bài làm của bạn. Kết quả hoàn thành lộ trình sẽ mở ngay sau khi chấm xong."}</p>
+            <div class="row"><a class="btn btn-primary btn-sm" href="${inProgress ? "#/final-exam" : `${BASE}/final/result/${esc(final.current.attempt_id)}`}">${icon(inProgress ? "play" : "clock")}<span>${inProgress ? "Tiếp tục làm bài" : "Xem tiến trình chấm"}</span></a></div></div></section>`;
+    }
+    const graded = (final.attempts || []).filter(item => item.status === "GRADED");
+    const lastFailed = graded[0];
+    if (lastFailed) {
+        const waiting = final.retake_at && new Date(final.retake_at) > new Date();
+        return `<section class="card jr-final-gate is-retry"><span class="jr-congrats-bot is-warn" aria-hidden="true">${expressiveHead("encouraging", "jr-congrats-head")}</span><div class="jr-final-gate-body"><span class="eyebrow-label">${icon("sparkles")}<span>Trợ lý AI · Tiếp tục lộ trình</span></span>
+            <h2>Chưa đạt Bài đánh giá tổng hợp (${lastFailed.score ?? "—"}/100) — Tiếp tục ôn tập trên lộ trình</h2>
+            <p>Bài đánh giá tổng hợp là điều kiện bắt buộc để hoàn thành lộ trình học tập. Hãy xem lại các kỹ năng chưa đạt, ôn tập thêm ở các tuần học bên dưới rồi làm lại${waiting ? ` từ <strong>${fmtDateTime(final.retake_at)}</strong>` : ""}.</p>
+            <div class="row"><a class="btn btn-secondary btn-sm" href="${BASE}/final/result/${esc(lastFailed.attempt_id)}">${icon("file")}<span>Xem chi tiết chỗ chưa đạt</span></a>${final.can_start ? `<a class="btn btn-primary btn-sm" href="${BASE}/final">${icon("trophy")}<span>Làm lại bài đánh giá</span></a>` : ""}<button type="button" class="btn btn-ghost btn-sm" data-act="final-prep-ai">${icon("sparkles")}<span>Nhờ AI gợi ý phần cần ôn</span></button></div></div></section>`;
+    }
+    const rules = final.pass_rules || {};
+    return `<section class="card jr-final-gate"><span class="jr-congrats-bot is-brand" aria-hidden="true">${expressiveHead("proud", "jr-congrats-head")}</span><div class="jr-final-gate-body"><span class="eyebrow-label">${icon("sparkles")}<span>Trợ lý AI · Bước bắt buộc cuối khóa</span></span>
+        <h2>Bạn đã hoàn thành tất cả các bài học! Hãy làm Bài đánh giá tổng hợp để kết thúc khóa học.</h2>
+        <p>Bài đánh giá tổng hợp là bước bắt buộc cuối cùng (đạt từ ${rules.score ?? 70}/100 và đáp ứng ${rules.coverage ?? 80}% trọng số JD). Nếu đạt, lộ trình học tập chính thức hoàn thành; nếu chưa đạt, bạn tiếp tục ôn tập trên lộ trình.</p>
+        <div class="row"><a class="btn btn-primary btn-sm" href="${BASE}/final">${icon("trophy")}<span>Làm bài đánh giá tổng hợp</span></a><button type="button" class="btn btn-secondary btn-sm" data-act="jr-panel" data-panel="final">${icon("info")}<span>Xem điều kiện đạt</span></button><button type="button" class="btn btn-ghost btn-sm" data-act="final-prep-ai">${icon("sparkles")}<span>Nhờ AI ôn trọng tâm trước khi thi</span></button></div></div></section>`;
+}
+
 async function overviewPage() {
     const data = await api("/me/journey");
     if (!data) {
@@ -239,22 +289,34 @@ async function overviewPage() {
         ? `<button class="jr-more-item" type="button" data-act="jr-panel" data-panel="${key}">${icon(panels[key][0])}<span>${label || panels[key][1]}</span></button>` : "";
     const session = data.current_session;
     const sessionChip = session ? `<a class="btn btn-sm jr-session-chip ${session.status === "RUNNING" ? "is-running" : ""}" href="${BASE}/lesson/${esc(session.activity_id)}">${icon(session.status === "RUNNING" ? "clock" : "pause")}<span>${session.status === "RUNNING" ? "Đang bấm giờ" : "Phiên đang tạm dừng"}</span><span class="jr-session-time" data-session-clock data-elapsed="${session.elapsed_seconds}" data-running="${session.status === "RUNNING" ? 1 : 0}">${clockText(session.elapsed_seconds)}</span></a>` : "";
-    const finished = data.lessons_total && data.lessons_done === data.lessons_total;
+    const allLessonsDone = Boolean(data.lessons_total && data.lessons_done === data.lessons_total);
+    const courseDone = Boolean(data.roadmap_completed || data.final?.passed_attempt_id);
+    const toolbarHeadline = courseDone
+        ? "Đã hoàn thành lộ trình học tập · 100%"
+        : allLessonsDone
+            ? `Đã xong ${data.lessons_done}/${data.lessons_total} bài học · Chờ Bài đánh giá tổng hợp (bắt buộc)`
+            : `${data.lessons_done}/${data.lessons_total} bài đã đạt · ${data.percent}%`;
+    const primaryAction = courseDone
+        ? `<a class="btn btn-primary btn-sm" href="${BASE}/final/result/${esc(data.final.passed_attempt_id)}">${icon("trophy")}<span>Tổng kết khóa học</span></a>`
+        : allLessonsDone
+            ? `<a class="btn btn-primary btn-sm" href="${data.final?.current?.status === "IN_PROGRESS" ? "#/final-exam" : `${BASE}/final`}">${icon("trophy")}<span>Làm bài đánh giá tổng hợp</span></a>`
+            : button("next", "btn-primary");
     setView(`<div class="stack">
         <section class="card jr-toolbar">
-            <div class="jr-toolbar-head"><div><span class="eyebrow-label">Lộ trình học tập</span><strong>${finished ? "Đã hoàn thành mọi bài học" : `${data.lessons_done}/${data.lessons_total} bài đã đạt · ${data.percent}%`}</strong>
+            <div class="jr-toolbar-head"><div><span class="eyebrow-label">Lộ trình học tập</span><strong>${toolbarHeadline}</strong>
                 <span class="sub small"><span>${data.total_weeks} tuần · ${data.weekly_hours_budget} giờ/tuần</span>${data.expected_end_date ? ` · <span>Dự kiến xong ${fmtDate(data.expected_end_date)}</span>` : ""}</span></div>
-                <span class="meter jr-toolbar-meter" role="img" aria-label="${data.percent}%"><span style="width:${data.percent}%"></span></span></div>
+                <span class="meter jr-toolbar-meter ${courseDone ? "is-good" : ""}" role="img" aria-label="${data.percent}%"><span style="width:${data.percent}%"></span></span></div>
             <div class="jr-toolbar-btns">
-                ${next ? `<button class="btn btn-primary btn-sm jr-next" type="button" data-act="jr-panel" data-panel="next">${icon("play")}<span>Học tiếp:</span><span class="jr-next-title">${esc(next.title)}</span></button>` : button("next", "btn-primary")}
+                ${next ? `<button class="btn btn-primary btn-sm jr-next" type="button" data-act="jr-panel" data-panel="next">${icon("play")}<span>Học tiếp:</span><span class="jr-next-title">${esc(next.title)}</span></button>` : primaryAction}
                 ${sessionChip}${button("week")}
+                <button class="btn btn-secondary btn-sm" type="button" data-act="pb-open">${icon("trophy")}<span>Bảng xếp hạng</span></button>
                 ${data.behind ? button("behind", "btn-secondary jr-btn-warn", `Chậm lịch ${data.behind.days} ngày`) : ""}
                 <details class="jr-more"><summary class="btn btn-secondary btn-sm">${icon("grid")}<span>Tùy chọn</span>${data.unscheduled?.length ? `<span class="jr-more-dot" aria-label="Có hoạt động chưa xếp được"></span>` : ""}</summary>
                     <div class="jr-more-menu">${menuItem("summary")}${menuItem("final")}${data.unscheduled?.length ? menuItem("unscheduled", `Chưa xếp được (${data.unscheduled.length})`) : ""}${menuItem("history")}
-                        <button class="jr-more-item" type="button" data-act="pb-open">${icon("trophy")}<span>Bảng xếp hạng học tập</span></button>
                         <button class="jr-more-item" type="button" data-act="replan">${icon("refresh")}<span>Cập nhật lộ trình</span></button></div></details>
             </div>
         </section>
+        ${finalStageBanner(data)}
         ${aiPlanStrip(data)}
         <section class="stack-sm">${sectionHead("calendar", "Các tuần học", "", `<span class="badge badge-muted">${data.total_weeks} tuần · ${data.lessons_total} bài</span>`)}
             ${data.weeks.length ? `<div class="jr-weeks">${data.weeks.map(weekTile).join("")}</div>` : `<div class="card">${emptyView("Không có bài học cần xếp", "Bạn đã đạt mục tiêu trên các kỹ năng đã đo, hoặc xem nút Chưa xếp được.")}</div>`}</section>
@@ -278,6 +340,11 @@ async function overviewPage() {
                     <button class="icon-btn jr-modal-close" type="button" data-close-modal aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
                     <div class="jr-modal-body"><div id="pb-slot"></div></div></div>`, { wide: true });
                 mountProgressBoard(document.getElementById("pb-slot")); // 6.1: compared on how people study, not on skill levels
+            },
+            "final-journey-ai": () => { const label = translateText("Tổng hợp hành trình của tôi"); askAssistant(label, "journey_report", label); },
+            "final-prep-ai": () => {
+                const prompt = translateText("Tôi đã hoàn thành tất cả các bài học trong lộ trình và chuẩn bị làm Bài đánh giá tổng hợp bắt buộc cuối khóa. Hãy tóm tắt các kỹ năng trọng tâm theo JD của tôi và những điểm cần lưu ý trước khi thi.");
+                askAssistant(prompt, null, translateText("Ôn trọng tâm trước bài cuối khóa"));
             },
             replan: async element => {
                 element.closest("details")?.removeAttribute("open");
@@ -304,33 +371,89 @@ function whereToLearn(lesson) {
 
 function lessonRow(lesson) {
     const [, , name] = LEARNING[lesson.learning_state] || LEARNING.NOT_STARTED;
-    const split = lesson.total_segments > 1 ? `<span>Phần ${lesson.segment}/${lesson.total_segments}</span>` : "";
-    return `<li class="jr-lesson is-${(lesson.learning_state || "").toLowerCase().replace("_", "-")}"><span class="lesson-dot" aria-hidden="true">${icon(name)}</span>
+    const stateSlug = (lesson.learning_state || "NOT_STARTED").toLowerCase().replace("_", "-");
+    const split = lesson.total_segments > 1 ? `<span class="jr-lchip">Phần ${lesson.segment}/${lesson.total_segments}</span>` : "";
+    const cta = lesson.learning_state === "COMPLETED"
+        ? `<a class="btn btn-secondary btn-sm jr-lesson-cta" href="${BASE}/lesson/${esc(lesson.activity_id)}">${icon("check")}<span>Xem lại bài</span></a>`
+        : (lesson.learning_state === "STUDYING" || lesson.learning_state === "PAUSED" || lesson.study_seconds > 0)
+            ? `<a class="btn btn-primary btn-sm jr-lesson-cta" href="${BASE}/lesson/${esc(lesson.activity_id)}">${icon("play")}<span>Tiếp tục học</span></a>`
+            : `<a class="btn btn-primary btn-sm jr-lesson-cta" href="${BASE}/lesson/${esc(lesson.activity_id)}"><span>Mở bài</span>${icon("arrow")}</a>`;
+    return `<li class="jr-lesson jr-week-lesson is-${stateSlug}"><span class="lesson-dot" aria-hidden="true">${icon(name)}</span>
         <div class="lesson-body"><a class="lesson-title" href="${BASE}/lesson/${esc(lesson.activity_id)}">${esc(lesson.title)}</a>
-            ${lesson.ai_reason ? `<span class="jr-ai-reason">${icon("sparkles")}<span data-no-i18n>${esc(lesson.ai_reason)}</span></span>` : ""}
-            <span class="lesson-meta"><span>Mức ${lesson.target_level}</span><span>Dự kiến ${fmtHours(lesson.estimated_hours)}</span>${split}<span>Đã học ${duration(lesson.study_seconds)}</span>${lesson.review_due_at ? `<span>Kiểm tra lại ${fmtDate(lesson.review_due_at)}</span>` : ""}</span>
+            <div class="jr-lesson-chips">
+                <span class="jr-lchip is-level">${icon("target")}<span>Mức ${lesson.target_level}</span></span>
+                <span class="jr-lchip">${icon("clock")}<span>Dự kiến ${fmtHours(lesson.estimated_hours)}</span></span>
+                ${split}
+                <span class="jr-lchip ${lesson.study_seconds ? "is-active" : ""}"><span>Đã học ${duration(lesson.study_seconds)}</span></span>
+                ${lesson.review_due_at ? `<span class="jr-lchip is-warn">${icon("calendar")}<span>Kiểm tra lại ${fmtDate(lesson.review_due_at)}</span></span>` : ""}
+            </div>
+            ${lesson.ai_reason ? `<div class="jr-ai-reason">${icon("sparkles")}<span data-no-i18n>${esc(lesson.ai_reason)}</span></div>` : ""}
             ${whereToLearn(lesson)}
-            <span class="lesson-bar" title="Thời gian đã học so với dự kiến"><span class="meter"><span style="width:${lesson.time_percent || 0}%"></span></span><span class="small">${lesson.time_percent || 0}%</span></span></div>
-        <div class="jr-lesson-badges">${learningBadge(lesson.learning_state, lesson.level_short)}${reviewBadge(lesson.review_state, lesson.review_due_at)}</div>
-        <a class="btn btn-secondary btn-sm" href="${BASE}/lesson/${esc(lesson.activity_id)}">Mở bài</a></li>`;
+        </div>
+        <div class="jr-lesson-side">
+            <div class="jr-lesson-badges">${learningBadge(lesson.learning_state, lesson.level_short)}${reviewBadge(lesson.review_state, lesson.review_due_at)}</div>
+            <div class="lesson-bar" title="Thời gian đã học so với dự kiến">
+                <div class="jr-lbar-top"><span>Tiến độ giờ học</span><strong>${lesson.time_percent || 0}%</strong></div>
+                <span class="meter"><span style="width:${lesson.time_percent || 0}%"></span></span>
+            </div>
+            ${cta}
+        </div></li>`;
 }
 
 async function weekPage(number) {
     const week = await api(`/me/journey/weeks/${number}`);
     const firstOpen = week.topics.findIndex(topic => topic.lessons.some(lesson => lesson.learning_state !== "COMPLETED"));
-    setView(`<div class="stack">${crumbs([["Lộ trình học tập", BASE], [`Tuần ${week.week_number}`]])}
-        <section class="card jr-week-head"><div class="row-between"><div><span class="eyebrow-label">Tuần ${week.week_number}/${week.weeks_total} · ${fmtDate(week.start_date)} – ${fmtDate(week.end_date)}</span><h2>${esc(weekTitle(week))}</h2></div>${badge(WEEK[week.state] || WEEK.NOT_STARTED)}</div>
-            <div class="jr-week-stats"><span><strong>${week.topics.length}</strong> chủ đề</span><span><strong>${week.lessons_total}</strong> bài học</span><span><strong>${fmtHours(week.allocated_hours)}</strong> theo kế hoạch</span>
-                <span class="jr-week-meter"><span class="meter"><span style="width:${week.percent}%"></span></span><span class="small">${week.lessons_done}/${week.lessons_total} bài · ${week.percent}%</span></span></div>
-            ${week.goal ? `<p class="jr-ai-goal is-lead">${icon("sparkles")}<span><strong>AI đặt mục tiêu tuần:</strong> <span data-no-i18n>${esc(week.goal)}</span></span></p>` : ""}
-            ${week.objectives.length ? `<div><h3 class="h-ic">${icon("target")}<span>Mục tiêu tuần</span></h3><ul class="rules">${week.objectives.map(text => `<li>${esc(text)}</li>`).join("")}</ul></div>` : ""}</section>
+    const allLessons = week.topics.flatMap(topic => topic.lessons);
+    const studiedSeconds = allLessons.reduce((sum, item) => sum + (Number(item.study_seconds) || 0), 0);
+    const pct = Math.max(0, Math.min(100, Number(week.percent) || 0));
+    const ringLen = 2 * Math.PI * 26;
+    const [stateLabel, stateTone] = week.overdue_days ? [`Trễ ${week.overdue_days} ngày`, "bad"] : (WEEK[week.state] || WEEK.NOT_STARTED);
+    const heroTone = week.state === "DONE" ? "is-done" : week.overdue_days ? "is-late" : "";
+    const skillNames = week.topics.map(t => skillName(t.skill_code)).filter(Boolean);
+    const topicSummary = week.topics.length > 1 ? `${week.topics.length} chủ đề · ${skillNames.join(", ")}` : (skillNames[0] || `${week.topics.length} chủ đề`);
+    const goalLine = week.goal
+        ? [icon("sparkles"), esc(week.goal), true]
+        : (week.objectives.length ? [icon("target"), esc(week.objectives.join(" · ")), false] : null);
+    const switcher = (week.all_weeks || []).length
+        ? `<nav class="jr-week-pills" aria-label="Chuyển nhanh giữa các tuần">${week.previous_week ? `<a class="jr-wpill is-nav" href="${BASE}/week/${week.previous_week}" aria-label="Tuần ${week.previous_week}">←</a>` : ""}${(week.all_weeks || []).map(item => `<a class="jr-wpill ${item.week_number === week.week_number ? "is-current" : ""} ${item.state === "DONE" ? "is-done" : ""} ${item.overdue_days ? "is-late" : ""}" href="${BASE}/week/${item.week_number}" ${item.week_number === week.week_number ? 'aria-current="page"' : ""} title="Tuần ${item.week_number}">T${item.week_number}</a>`).join("")}${week.next_week ? `<a class="jr-wpill is-nav" href="${BASE}/week/${week.next_week}" aria-label="Tuần ${week.next_week}">→</a>` : ""}</nav>`
+        : "";
+    setView(`<div class="stack jr-week-page">
+        <div class="jr-week-topbar">${crumbs([["Lộ trình học tập", BASE], [`Tuần ${week.week_number}`]])}${switcher}</div>
+        <section class="card jr-week-head ${heroTone}">
+            <div class="jr-wh-top">
+                <div class="jr-wh-main">
+                    <span class="jr-wh-icon" aria-hidden="true">${icon(week.state === "DONE" ? "check" : "calendar")}</span>
+                    <div class="jr-wh-title-wrap">
+                        <div class="jr-wh-eyebrow">
+                            <span class="jr-wh-kicker">Tuần ${week.week_number}/${week.weeks_total}</span>
+                            <span class="jr-wh-dates">${icon("calendar")}<span>${fmtDate(week.start_date)} – ${fmtDate(week.end_date)}</span></span>
+                            <span class="jr-wh-status is-${stateTone || "info"}">${esc(stateLabel)}</span>
+                        </div>
+                        <h2 ${week.theme ? "data-no-i18n" : ""}>${esc(weekTitle(week))}</h2>
+                        <div class="jr-wh-chips">
+                            <span class="jr-wh-chip ${pct === 100 ? "is-good" : ""}">${icon("check")}<span><strong>${week.lessons_done}/${week.lessons_total}</strong> bài đạt</span></span>
+                            <span class="jr-wh-chip">${icon("clock")}<span><strong>${duration(studiedSeconds)}</strong> / ${fmtHours(week.allocated_hours)}</span></span>
+                            <span class="jr-wh-chip">${icon("grid")}<span>${esc(topicSummary)}</span></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="jr-wh-side">
+                    <div class="jr-wh-ring ${week.state === "DONE" ? "is-done" : ""}" role="img" aria-label="${pct}%"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" class="jr-wh-ring-track"/><circle cx="32" cy="32" r="26" class="jr-wh-ring-bar" stroke-dasharray="${(ringLen * pct) / 100} ${ringLen}"/></svg><strong>${pct}%</strong></div>
+                    ${week.next_lesson ? `<a class="btn btn-light btn-sm jr-wh-cta" href="${BASE}/lesson/${esc(week.next_lesson.activity_id)}">${icon("play")}<span>${studiedSeconds > 0 ? "Tiếp tục học" : "Bắt đầu học"}</span></a>` : ""}
+                </div>
+            </div>
+            ${goalLine ? `<div class="jr-wh-goal-strip">${goalLine[0]}<strong>Mục tiêu:</strong><span ${goalLine[2] ? "data-no-i18n" : ""}>${goalLine[1]}</span></div>` : ""}
+        </section>
         ${week.topics.map((topic, index) => {
-            const done = topic.lessons.filter(lesson => lesson.learning_state === "COMPLETED").length;
-            return `<details class="card jr-topic" ${index === Math.max(firstOpen, 0) ? "open" : ""}><summary>${skillIcon(topic.skill_code)}<span><strong>Chủ đề ${index + 1}: ${esc(skillName(topic.skill_code))}</strong><span class="sub small">${done}/${topic.lessons.length} bài đã hoàn thành</span></span>${icon("arrow")}</summary>
-                <ul class="task-list">${topic.lessons.map(lessonRow).join("")}</ul></details>`;
-        }).join("")}
+        const done = topic.lessons.filter(lesson => lesson.learning_state === "COMPLETED").length;
+        const topicHours = topic.lessons.reduce((sum, item) => sum + (Number(item.estimated_hours) || 0), 0);
+        const topicPct = topic.lessons.length ? Math.round((100 * done) / topic.lessons.length) : 0;
+        const topicDone = Boolean(topic.lessons.length && done === topic.lessons.length);
+        return `<details class="card jr-topic ${topicDone ? "is-done" : ""}" ${index === Math.max(firstOpen, 0) ? "open" : ""}><summary>${skillTile(topic.skill_code, "jr-topic-tile")}<span><strong>Chủ đề ${index + 1}: ${esc(skillName(topic.skill_code))}</strong><span class="sub small">${done}/${topic.lessons.length} bài đã hoàn thành${topicHours ? ` · Dự kiến ${fmtHours(topicHours)}` : ""}</span></span><span class="badge ${topicDone ? "badge-good" : "badge-muted"} jr-topic-badge">${topicDone ? "Hoàn thành" : `${done}/${topic.lessons.length} bài · ${topicPct}%`}</span><span class="jr-topic-chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+                <ul class="task-list jr-topic-lessons">${topic.lessons.map(lessonRow).join("")}</ul></details>`;
+    }).join("")}
         ${week.assessments.length ? alertBox("info", `Tuần này có bài đánh giá để tạo bằng chứng cho: ${esc(week.assessments.flatMap(item => item.skills || []).map(skillName).join(", "))}.`) : ""}
-        <div class="row-between jr-pager">${week.previous_week ? `<a class="btn btn-secondary btn-sm" href="${BASE}/week/${week.previous_week}">← Tuần ${week.previous_week}</a>` : "<span></span>"}${week.next_week ? `<a class="btn btn-secondary btn-sm" href="${BASE}/week/${week.next_week}">Tuần ${week.next_week} →</a>` : ""}</div></div>`);
+        <div class="row-between jr-pager jr-week-pager">${week.previous_week ? `<a class="btn btn-secondary btn-sm" href="${BASE}/week/${week.previous_week}">← Tuần ${week.previous_week}</a>` : `<a class="btn btn-ghost btn-sm" href="${BASE}">← Về tổng quan lộ trình</a>`}<span class="jr-week-pos">Tuần ${week.week_number} / ${week.weeks_total}</span>${week.next_week ? `<a class="btn btn-secondary btn-sm" href="${BASE}/week/${week.next_week}">Tuần ${week.next_week} →</a>` : `<a class="btn btn-ghost btn-sm" href="${BASE}">Xem tổng quan lộ trình →</a>`}</div></div>`);
 }
 
 /* ------------------------------------------------------------------ lesson */
@@ -530,8 +653,10 @@ function noteCard(detail) {
 /** 5.72: the lesson guide. Each step lights up a part of this page; it opens once by itself and from the Hướng dẫn button. */
 function lessonGuideSteps() {
     return [
-        { title: "Cách học một bài", center: true,
-          html: `<p>Mỗi bài học là một danh sách học liệu cần học, xếp theo thứ tự. Học lần lượt rồi làm bài kiểm tra.</p><div class="tour-flow"><span>${icon("play")}<em>Bắt đầu và bấm giờ</em></span><span>${icon("book")}<em>Học theo học liệu</em></span><span>${icon("quiz")}<em>Kiểm tra 80/100</em></span><span>${icon("refresh")}<em>Ôn tập định kỳ</em></span></div>` },
+        {
+            title: "Cách học một bài", center: true,
+            html: `<p>Mỗi bài học là một danh sách học liệu cần học, xếp theo thứ tự. Học lần lượt rồi làm bài kiểm tra.</p><div class="tour-flow"><span>${icon("play")}<em>Bắt đầu và bấm giờ</em></span><span>${icon("book")}<em>Học theo học liệu</em></span><span>${icon("quiz")}<em>Kiểm tra 80/100</em></span><span>${icon("refresh")}<em>Ôn tập định kỳ</em></span></div>`
+        },
         { title: "Các bài cần học", targets: [".jr-study-list"], html: "<p>Bấm Học để mở học liệu ở tab mới. Học xong một mục, bấm Đánh dấu đã xem để theo dõi mình đã đi tới đâu.</p>" },
         { title: "Đồng hồ học", targets: ["#jr-timer"], html: "<p>Bấm giờ khi học để biết mình đã học bao lâu. Bấm Tạm dừng khi nghỉ. Đóng trang hay mất mạng thì phiên tự dừng ở lần ghi nhận cuối.</p><p class=\"tour-note\">Thời gian học chỉ là tiến độ, không làm thay đổi mức năng lực.</p>" },
         { title: "Kiểm tra hoàn thành", targets: [".jr-aside .jr-side"], html: "<p>Khi đã học xong, làm bài kiểm tra của bài học. Đạt từ 80/100 thì bài được tính là hoàn thành. Chưa đạt thì ôn lại rồi làm lại, lịch sử vẫn được giữ.</p>" },
@@ -573,7 +698,7 @@ function cycleModal(detail, onChosen) {
 }
 
 // Timers and listeners of the lesson on screen; a re-render or leaving the page stops them first.
-let stopLesson = () => {};
+let stopLesson = () => { };
 
 async function lessonPage(activityId, tab = "overview", startNow = false) {
     stopLesson();
@@ -588,7 +713,7 @@ async function lessonPage(activityId, tab = "overview", startNow = false) {
             <button class="btn btn-ghost btn-sm jr-guide-btn" type="button" data-act="lesson-guide">${icon("info")}<span>Hướng dẫn</span></button></div></section>
         <div class="jr-lesson-grid"><div class="stack">
             <div class="tabs jr-tabs" role="tablist">${TABS.map(([id, label, name]) => `<button type="button" role="tab" class="tab ${id === tab ? "is-active" : ""}" aria-selected="${id === tab}" data-act="tab" data-tab="${id}">${icon(name)}<span>${label}</span></button>`).join("")}</div>
-            <div id="jr-pane">${lessonPane(detail, tab)}</div>
+            <div id="jr-pane" class="stack">${lessonPane(detail, tab)}</div>
             <div class="row-between jr-pager">${detail.previous_lesson ? `<a class="btn btn-secondary btn-sm" href="${BASE}/lesson/${esc(detail.previous_lesson)}">← Bài trước</a>` : "<span></span>"}${detail.next_lesson ? `<a class="btn btn-secondary btn-sm" href="${BASE}/lesson/${esc(detail.next_lesson)}">Bài tiếp theo →</a>` : ""}</div>
         </div><aside class="stack jr-aside"><div class="card jr-panel">${timerCard(detail)}${completionCard(detail)}</div></aside></div></div>`);
     startSessionClocks();
@@ -608,17 +733,17 @@ async function lessonPage(activityId, tab = "overview", startNow = false) {
         const onVisible = () => { if (!document.hidden) send(); };
         document.addEventListener("visibilitychange", onVisible);
         window.addEventListener("online", send);
-        stopLesson = () => { clearInterval(beat); clearInterval(clockTimer); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("online", send); stopLesson = () => {}; };
+        stopLesson = () => { clearInterval(beat); clearInterval(clockTimer); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("online", send); stopLesson = () => { }; };
     } else {
-        stopLesson = () => { clearInterval(clockTimer); stopLesson = () => {}; };
+        stopLesson = () => { clearInterval(clockTimer); stopLesson = () => { }; };
     }
     const reload = () => lessonPage(activityId, tab);
     // 5.71: the note saves itself a moment after typing stops. The pane can be redrawn (marking a resource), so the
     // box is wired again after each redraw, and text not yet saved is sent first.
-    let flushNote = async () => {};
+    let flushNote = async () => { };
     const wireNote = () => {
         const noteBox = document.getElementById("jr-note");
-        if (!noteBox) { flushNote = async () => {}; return; }
+        if (!noteBox) { flushNote = async () => { }; return; }
         let timer = null;
         let saved = noteBox.value;
         const save = async () => {
@@ -819,7 +944,7 @@ async function finalResultPage(attemptId) {
     const head = data.passed
         ? `<section class="card jr-congrats"><span class="jr-congrats-bot" aria-hidden="true">${expressiveHead("celebrate", "jr-congrats-head")}</span><div><span class="eyebrow-label">${icon("sparkles")}<span>Trợ lý AI · Hoàn thành khóa học</span></span><h2>Chúc mừng! Bạn đã hoàn thành khóa học và hành trình học tập CareerAdapt.</h2><p>Bạn đã đạt bài đánh giá tổng hợp theo JD đã chọn. Bên dưới là tổng kết toàn bộ kế hoạch Career Adapt của bạn.</p>
             <div class="row"><button type="button" class="btn btn-secondary btn-sm" data-act="final-journey-ai">${icon("sparkles")}<span>Nhờ Trợ lý AI tổng kết hành trình</span></button></div></div></section>${journeyCard(data.journey, summary)}`
-        : `<section class="card jr-retry">${tile("target", "warn")}<div><span class="eyebrow-label">Chưa đạt</span><h2>Chưa đạt bài đánh giá tổng hợp</h2><p>Hãy học tiếp các kỹ năng còn thiếu bên dưới. Bài học đã hoàn thành và thời gian học vẫn được giữ.${data.retake_at ? ` Có thể làm lại từ ${fmtDateTime(data.retake_at)}.` : ""}</p></div></section>`;
+        : `<section class="card jr-retry">${tile("target", "warn")}<div><span class="eyebrow-label">Chưa đạt · Tiếp tục lộ trình</span><h2>Chưa đạt bài đánh giá tổng hợp</h2><p>Lộ trình học tập chưa kết thúc: hãy tiếp tục ôn luyện các kỹ năng còn thiếu bên dưới. Bài học đã hoàn thành và thời gian học vẫn được giữ.${data.retake_at ? ` Có thể làm lại từ ${fmtDateTime(data.retake_at)}.` : ""}</p><div class="row" style="margin-top:10px"><a class="btn btn-primary btn-sm" href="${BASE}">${icon("route")}<span>Tiếp tục lộ trình học tập</span></a></div></div></section>`;
     setView(`<div class="stack">${crumbs([["Lộ trình học tập", BASE], ["Bài đánh giá tổng hợp", `${BASE}/final`], ["Kết quả"]])}${head}
         <section class="card"><div class="jr-metrics">
             <div class="jr-metric"><span class="jr-metric-label">${icon("quiz")}<span>Điểm bài đánh giá</span></span><strong>${data.score}/100</strong><span class="sub small">Ngưỡng ${data.pass_threshold} · đáp ứng ${data.coverage}% JD</span></div>

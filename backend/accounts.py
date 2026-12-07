@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
 from backend.filelock import exclusive
 import os
@@ -37,7 +38,43 @@ PROFILE_COLUMNS = {
     "email_verified_at": "INTEGER",
     "terms_version": "TEXT",
     "terms_accepted_at": "INTEGER",
+    "username": "TEXT COLLATE NOCASE",
 }
+USERNAME_LOGIN_RE = r"^[A-Za-z0-9](?:[A-Za-z0-9._-]{1,28}[A-Za-z0-9])?$"
+USERNAME_RE = r"^[a-zA-Z][a-zA-Z0-9._]{2,22}[a-zA-Z0-9]$"
+USERNAME_MIN_LENGTH = 4
+USERNAME_MAX_LENGTH = 24
+RESERVED_USERNAMES = frozenset({
+    "admin", "administrator", "quantri", "quan_tri", "root", "system", "sysadmin",
+    "support", "hotro", "ho_tro", "help", "moderator", "mod", "staff", "official",
+    "careeradapt", "career_adapt", "careeradapt.ai", "security", "api", "auth",
+    "login", "register", "logout", "profile", "null", "undefined", "me", "bot",
+})
+
+
+def username_policy_failures(raw: str) -> list[str]:
+    """Validate standard username rules; empty list means valid.
+
+    Rules:
+      - length:      4 to 24 characters
+      - chars:       ASCII letters (a-z), digits (0-9), dot (.) and underscore (_) only, no spaces/accents
+      - start_end:   starts with a letter (a-z) and ends with a letter or digit (a-z, 0-9)
+      - consecutive: no consecutive dots or underscores (.., __, ._, _.)
+      - reserved:    not a system/impersonation reserved word
+    """
+    value = (raw or "").strip()
+    failures: list[str] = []
+    if not (USERNAME_MIN_LENGTH <= len(value) <= USERNAME_MAX_LENGTH):
+        failures.append("length")
+    if not value or not re.fullmatch(r"[A-Za-z0-9._]+", value) or not value.isascii():
+        failures.append("chars")
+    if not value or not (value[0].isalpha() and value[0].isascii() and value[-1].isalnum() and value[-1].isascii()):
+        failures.append("start_end")
+    if re.search(r"[._]{2}", value):
+        failures.append("consecutive")
+    if value.casefold() in RESERVED_USERNAMES:
+        failures.append("reserved")
+    return failures
 
 # Rule ids are shared with the browser checklist (frontend/js/password.js).
 # Team decision (5.26): at least 8 characters, with at least one uppercase letter and one special character.
@@ -45,6 +82,34 @@ PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128  # an upper bound only, so a huge input cannot slow the hashing down
 
 
+def _derive_unique_username(conn: sqlite3.Connection, email: str, exclude_id: str | None = None) -> str:
+    local = (email or "user").split("@", 1)[0].strip().casefold()
+    cleaned = re.sub(r"[^a-z0-9._]+", "_", local)
+    cleaned = re.sub(r"[._]{2,}", "_", cleaned).strip("._")
+    if not cleaned or not cleaned[0].isalpha():
+        cleaned = f"u_{cleaned}" if cleaned else "user"
+    if len(cleaned) < USERNAME_MIN_LENGTH:
+        cleaned = (cleaned + "user")[:USERNAME_MIN_LENGTH]
+    if cleaned in RESERVED_USERNAMES:
+        cleaned = f"{cleaned}_1"
+    base = cleaned[:18].rstrip("._")
+    candidate = base
+    suffix = 1
+    while True:
+        if exclude_id:
+            clash = conn.execute(
+                "SELECT 1 FROM accounts WHERE username = ? COLLATE NOCASE AND id <> ?",
+                (candidate, exclude_id),
+            ).fetchone()
+        else:
+            clash = conn.execute(
+                "SELECT 1 FROM accounts WHERE username = ? COLLATE NOCASE",
+                (candidate,),
+            ).fetchone()
+        if not clash:
+            return candidate
+        suffix += 1
+        candidate = f"{base}_{suffix}"[:USERNAME_MAX_LENGTH]
 def _has_upper(password: str) -> bool:
     return any(char.isupper() for char in password)
 
@@ -156,6 +221,16 @@ def initialize_database() -> None:
             if "email_verified_at" not in existing:
                 # Accounts made before verification existed keep working: they count as verified since creation.
                 conn.execute("UPDATE accounts SET email_verified_at = created_at WHERE email_verified_at IS NULL")
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS accounts_username_unique "
+                "ON accounts(username COLLATE NOCASE) WHERE username IS NOT NULL AND username <> ''"
+            )
+            missing_usernames = conn.execute(
+                "SELECT id, email FROM accounts WHERE username IS NULL OR username = ''"
+            ).fetchall()
+            for row in missing_usernames:
+                generated = _derive_unique_username(conn, row["email"], exclude_id=row["id"])
+                conn.execute("UPDATE accounts SET username = ? WHERE id = ?", (generated, row["id"]))
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -241,24 +316,61 @@ def begin_reset_request(ip: str) -> bool:
 
 
 def create_account(email: str, full_name: str, password: str, role: str = "student", *, verified: bool = True,
-                   terms_version: str | None = None) -> dict[str, Any]:
+                   terms_version: str | None = None, username: str | None = None) -> dict[str, Any]:
     """Accounts made by an administrator or a script are trusted (``verified``); self sign-up passes False."""
     account_id = str(uuid.uuid4())
     password_hash = PASSWORD_HASH.hash(password)
     now = int(time.time())
+    clean_username = username.strip().casefold() if username and username.strip() else None
     with closing(_connect()) as conn:
+        if not clean_username:
+            clean_username = _derive_unique_username(conn, email)
         conn.execute(
-            "INSERT INTO accounts(id, email, full_name, role, password_hash, created_at, password_changed_at, email_verified_at, terms_version, terms_accepted_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO accounts(id, email, full_name, role, password_hash, created_at, password_changed_at, email_verified_at, terms_version, terms_accepted_at, username) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (account_id, email.strip().casefold(), full_name.strip(), role, password_hash, now, now, now if verified else None,
-             terms_version, now if terms_version else None),
+             terms_version, now if terms_version else None, clean_username),
         )
-        return dict(conn.execute("SELECT id, email, full_name, role FROM accounts WHERE id = ?", (account_id,)).fetchone())
+        return dict(conn.execute("SELECT id, email, username, full_name, role FROM accounts WHERE id = ?", (account_id,)).fetchone())
 
 
-def authenticate(email: str, password: str) -> dict[str, Any] | None:
+def find_account_by_username(username: str) -> dict[str, Any] | None:
+    cleaned = (username or "").strip()
+    if not cleaned:
+        return None
     with closing(_connect()) as conn:
-        row = conn.execute("SELECT * FROM accounts WHERE email = ? COLLATE NOCASE", (email.strip(),)).fetchone()
+        row = conn.execute(
+            "SELECT id, email, username, full_name, role FROM accounts WHERE username = ? COLLATE NOCASE",
+            (cleaned,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def _lookup_account_for_login(conn: sqlite3.Connection, identifier: str) -> sqlite3.Row | None:
+    cleaned = identifier.strip()
+    if not cleaned:
+        return None
+    if "@" in cleaned:
+        return conn.execute("SELECT * FROM accounts WHERE email = ? COLLATE NOCASE", (cleaned,)).fetchone()
+    row = conn.execute("SELECT * FROM accounts WHERE username = ? COLLATE NOCASE", (cleaned,)).fetchone()
+    if row is not None:
+        return row
+    # Convenience fallback: if no explicit username matched, allow signing in with the local-part of @gmail.com
+    # when that account has not set a different custom username.
+    return conn.execute(
+        "SELECT * FROM accounts WHERE email = ? COLLATE NOCASE AND (username IS NULL OR username = '')",
+        (f"{cleaned}@gmail.com",),
+    ).fetchone()
+
+
+def authenticate_by_username(username: str, password: str) -> dict[str, Any] | None:
+    """Authenticate strictly by username + password (rejects email addresses)."""
+    cleaned = (username or "").strip()
+    if not cleaned or "@" in cleaned:
+        PASSWORD_HASH.verify(password, _DUMMY_HASH)
+        return None
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT * FROM accounts WHERE username = ? COLLATE NOCASE", (cleaned,)).fetchone()
     candidate = row["password_hash"] if row else _DUMMY_HASH
     try:
         valid_password = PASSWORD_HASH.verify(password, candidate)
@@ -266,7 +378,26 @@ def authenticate(email: str, password: str) -> dict[str, Any] | None:
         valid_password = False
     if not row or not valid_password or row["disabled"]:
         return None
-    account = {"id": row["id"], "email": row["email"], "full_name": row["full_name"], "role": row["role"],
+    account = {"id": row["id"], "email": row["email"], "username": row["username"] or "", "full_name": row["full_name"], "role": row["role"],
+               "email_verified": row["email_verified_at"] is not None}
+    if account["email_verified"] or not _verification_required():
+        with closing(_connect()) as conn:
+            conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (int(time.time()), row["id"]))
+    return account
+    return account
+
+
+def authenticate(email: str, password: str) -> dict[str, Any] | None:
+    with closing(_connect()) as conn:
+        row = _lookup_account_for_login(conn, email)
+    candidate = row["password_hash"] if row else _DUMMY_HASH
+    try:
+        valid_password = PASSWORD_HASH.verify(password, candidate)
+    except Exception:
+        valid_password = False
+    if not row or not valid_password or row["disabled"]:
+        return None
+    account = {"id": row["id"], "email": row["email"], "username": row["username"] or "", "full_name": row["full_name"], "role": row["role"],
                "email_verified": row["email_verified_at"] is not None}
     if account["email_verified"] or not _verification_required():
         with closing(_connect()) as conn:
@@ -318,7 +449,7 @@ def find_account_by_email(email: str) -> dict[str, Any] | None:
 def get_account_profile(user_id: str) -> dict[str, Any] | None:
     with closing(_connect()) as conn:
         row = conn.execute(
-            "SELECT id, email, full_name, role, phone, preferred_language, created_at, last_login_at, password_changed_at, "
+            "SELECT id, email, username, full_name, role, phone, preferred_language, created_at, last_login_at, password_changed_at, "
             "email_verified_at, terms_version, terms_accepted_at FROM accounts WHERE id = ?", (user_id,),
         ).fetchone()
     return dict(row) if row else None
@@ -353,12 +484,25 @@ def delete_avatar(user_id: str) -> bool:
         return conn.execute("DELETE FROM account_avatars WHERE user_id = ?", (user_id,)).rowcount > 0
 
 
-def update_account_profile(user_id: str, full_name: str, phone: str, preferred_language: str) -> dict[str, Any] | None:
+def update_account_profile(
+    user_id: str,
+    full_name: str,
+    phone: str,
+    preferred_language: str,
+    username: str | None = None,
+) -> dict[str, Any] | None:
     with closing(_connect()) as conn:
-        conn.execute(
-            "UPDATE accounts SET full_name = ?, phone = ?, preferred_language = ? WHERE id = ?",
-            (full_name.strip(), phone.strip(), preferred_language, user_id),
-        )
+        if username is None:
+            conn.execute(
+                "UPDATE accounts SET full_name = ?, phone = ?, preferred_language = ? WHERE id = ?",
+                (full_name.strip(), phone.strip(), preferred_language, user_id),
+            )
+        else:
+            clean_username = username.strip().casefold() if username.strip() else None
+            conn.execute(
+                "UPDATE accounts SET full_name = ?, phone = ?, preferred_language = ?, username = ? WHERE id = ?",
+                (full_name.strip(), phone.strip(), preferred_language, clean_username, user_id),
+            )
     return get_account_profile(user_id)
 
 
@@ -558,6 +702,32 @@ def delete_account(user_id: str) -> bool:
 def revoke_session(token: str) -> None:
     with closing(_connect()) as conn:
         conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_digest(token),))
+
+
+def count_active_sessions(user_id: str) -> int:
+    """Count non-expired sessions currently signed in for this account."""
+    now = int(time.time())
+    with closing(_connect()) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS total FROM sessions WHERE user_id = ? AND expires_at > ?",
+            (user_id, now),
+        ).fetchone()
+    return int(row["total"]) if row else 0
+
+
+def revoke_other_sessions(user_id: str, keep_session_token: str | None) -> int:
+    """Sign out every session of user_id except keep_session_token; returns how many were revoked."""
+    now = int(time.time())
+    with closing(_connect()) as conn:
+        conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+        if keep_session_token:
+            cur = conn.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
+                (user_id, _digest(keep_session_token)),
+            )
+        else:
+            cur = conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    return int(cur.rowcount or 0)
 
 
 initialize_database()

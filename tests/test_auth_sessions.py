@@ -239,3 +239,21 @@ def test_logout_works_even_with_stale_csrf_cookie():
     resp = client.post("/api/v1/auth/logout", headers={**ORIGIN, "X-CSRF-Token": "replaced-token"})
     assert resp.status_code == 200
     assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_profile_reports_active_sessions_and_can_revoke_other_sessions():
+    client, email = _signed_in(_email("sessions"))
+    other = TestClient(app)
+    assert _login(other, email).status_code == 200
+
+    me = client.get("/api/v1/auth/me").json()["user"]
+    assert me["active_sessions"] >= 2
+
+    res = client.post("/api/v1/auth/sessions/revoke-others", headers=_write_headers(client))
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["ok"] is True
+    assert payload["revoked"] >= 1
+    assert payload["active_sessions"] == 1
+    assert client.get("/api/v1/auth/me").status_code == 200
+    assert other.get("/api/v1/auth/me").status_code == 401

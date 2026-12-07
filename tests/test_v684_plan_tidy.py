@@ -20,8 +20,11 @@ def test_the_roadmap_toolbar_keeps_the_main_actions_and_a_menu_for_the_rest():
     roadmap = READ("frontend/js/pages/roadmap.js")
     toolbar = roadmap[roadmap.index('<div class="jr-toolbar-btns">'):roadmap.index("</details>", roadmap.index('<div class="jr-toolbar-btns">'))]
     assert "jr-next" in toolbar and 'button("week")' in toolbar and '<details class="jr-more">' in toolbar
-    for item in ('menuItem("summary")', 'menuItem("final")', 'menuItem("history")', 'data-act="pb-open"', 'data-act="replan"'):
-        assert item in toolbar, item
+    # The leaderboard button sits directly on the toolbar bar (outside the "Tùy chọn" menu).
+    assert toolbar.index('data-act="pb-open"') < toolbar.index('<details class="jr-more">')
+    menu = toolbar[toolbar.index('<details class="jr-more">'):]
+    for item in ('menuItem("summary")', 'menuItem("final")', 'menuItem("history")', 'data-act="replan"'):
+        assert item in menu, item
     # The leaderboard opens in a dialog instead of filling the page.
     assert 'id="pb-slot"' in roadmap[roadmap.index('"pb-open": element =>'):] and '<div id="pb-slot"></div>\n        ${rhythmCard' not in roadmap
     assert re.search(r"\.jr-more-menu \{[^}]*right: 0;[^}]*max-width: calc\(100vw - 32px\)", CSS)
@@ -81,15 +84,12 @@ def test_the_reason_of_a_skill_is_a_small_panel_with_a_review_button():
     assert re.search(r"\.rs-row > \.rs-note \{[^}]*grid-template-columns: auto minmax\(0, 1fr\) auto", CSS)
 
 
-def test_the_overview_has_a_light_top_block_and_balanced_columns():
-    """6.8.8: Khai báo và JD: a ring of declared skills at the JD level (labelled as declared), the JD and its facts,
-    three counts; the unverified note at the foot of the JD card; and on phones one column again."""
+def test_the_overview_drops_the_redundant_top_block_and_keeps_balanced_columns():
+    """Khai báo và JD goes straight to the AI advisor strip and the two balanced columns (skills + JD card)."""
     plan = READ("frontend/js/pages/plan.js")
-    hero = plan[plan.index("function overviewHero(run)"):plan.index("async function overview(run)")]
-    assert "declaredFit(run)" in hero and "Tự khai đạt JD" in hero and '"thấp hơn JD", fit.below ? "is-warn"' in hero
+    assert "overviewHero(" not in plan
     assert "${jdCard(run.jd || {}, verifyNote(run))}" in plan
     assert re.search(r"@media \(min-width: 981px\) \{ \.ov-grid\.ov-grid \{ grid-template-columns", CSS)
-    assert ":scope > .ov-hero" in READ("frontend/js/plan-advisor.js") and ":scope > .ov-hero" in plan[plan.index("const watcher = new MutationObserver"):]
 
 
 def test_the_exam_scope_note_is_a_quiet_footer_line():

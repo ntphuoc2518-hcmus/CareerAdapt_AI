@@ -470,6 +470,7 @@ export async function renderAdmin(section = "") {
             "skill-edit": element => skillModal(app.adminSkills.find(item => item.skill_code === element.dataset.id)),
             "knowledge-decide": element => withBusy(element, async () => { await api(`/assistant/admin/knowledge/${element.dataset.id}/decision`, { method: "POST", body: { status: element.dataset.status } }); await refresh("Đã cập nhật tài liệu."); }),
             "knowledge-embed": element => withBusy(element, async () => { const result = await api("/assistant/admin/knowledge/embed", { method: "POST" }); await refresh(`Đã tạo vector cho ${result.embedded} đoạn.`); }),
+            "aiq-clear-refusal": element => withBusy(element, async () => { await api("/assistant/admin/quota/clear-refusal", { method: "POST" }); await refresh("Đã mở khóa hạn mức AI tạm thời; lượt gọi tiếp theo sẽ kiểm tra lại với nhà cung cấp."); }),
         },
         forms: {
             "ct-ai-draft": async form => {

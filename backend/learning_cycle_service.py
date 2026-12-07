@@ -411,6 +411,21 @@ def _scan_activity_deadlines(now: datetime, user_id: Optional[uuid.UUID]) -> int
                                           f"Lịch hiện tại còn {len(unscheduled)} hoạt động chưa xếp được", "Xem lý do ở trang Lộ trình và cân nhắc kéo dài thời hạn hoặc đổi mục tiêu.",
                                           {"roadmap_version": version, "state": "UNSCHEDULED"}, now.isoformat()))
             valid.add(f"UNSCHEDULED:{version}")
+        if preferences["enabled_kinds"].get("SCHEDULE", True):
+            from backend import final_assessment
+            from backend.learning_journey import lesson_states
+
+            final_state = final_assessment.status_for(owner, states=lesson_states(owner, scan=False))
+            if final_state.get("eligible") and not final_state.get("passed_attempt_id"):
+                final_key = f"FINAL_REQUIRED:{version}"
+                count += int(_insert_reminder(
+                    _user(owner), "SCHEDULE", str(version), final_key,
+                    "Trợ lý AI: Làm Bài đánh giá tổng hợp bắt buộc cuối khóa",
+                    "Bạn đã hoàn thành toàn bộ bài học các tuần. Hãy vượt qua Bài đánh giá tổng hợp để chính thức hoàn thành lộ trình học tập.",
+                    {"roadmap_version": version, "state": "FINAL_REQUIRED", "final_required": True},
+                    now.isoformat(),
+                ))
+                valid.add(final_key)
         _retire_stale(owner, valid, now.isoformat())
     return count
 

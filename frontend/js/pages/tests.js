@@ -65,7 +65,7 @@ export async function renderTestRunner(id) {
     };
     const draw = () => {
         const item = attempt.items[index];
-        document.getElementById("question-area").innerHTML = `<p class="sub small">Câu ${index + 1}/${attempt.items.length} · ${esc(skillName(item.skill_code))} · Mức ${item.level}</p><p style="margin:6px 0"><strong>${esc(item.stem)}</strong></p>${item.code ? `<pre class="code">${esc(item.code)}</pre>` : ""}<div class="stack-sm" style="margin-top:8px">${questionInput(item, answers[item.item_id])}</div>${item.type === "ordering" && !reordered.has(item.item_id) ? '<p class="sub small">Câu sắp xếp chỉ được tính là đã trả lời sau khi bạn đổi thứ tự.</p>' : ""}`;
+        document.getElementById("question-area").innerHTML = `<p class="sub small">Câu ${index + 1}/${attempt.items.length} · ${esc(skillName(item.skill_code))} · Mức ${item.level}</p><p style="margin:6px 0"><strong>${esc(item.stem)}</strong></p>${item.code ? `<pre class="code">${esc(item.code)}</pre>` : ""}<div class="stack-sm" style="margin-top:8px">${questionInput(item, reordered.has(item.item_id) ? answers[item.item_id] : null)}</div>`;
         document.getElementById("palette").innerHTML = attempt.items.map((entry, position) => `<button type="button" data-act="goto" data-index="${position}" class="${hasAnswer(answers[entry.item_id]) ? "is-answered" : ""} ${flags[entry.item_id] ? "is-flagged" : ""} ${position === index ? "is-current" : ""}" aria-label="Câu ${position + 1}">${position + 1}</button>`).join("");
         document.getElementById("flag").textContent = flags[item.item_id] ? "Bỏ đánh dấu" : "Đánh dấu xem lại";
         document.getElementById("prev").disabled = index === 0;
@@ -94,10 +94,19 @@ export async function renderTestRunner(id) {
     setView(`<div class="stack"><div class="card row-between"><div><strong>${esc(attempt.title)}</strong><br><span class="sub small">Câu trả lời được lưu khi chuyển câu.</span></div><div class="row">${remaining === null ? "" : '<span class="timer" id="timer" aria-live="off"></span>'}<button class="btn btn-primary" data-act="submit-test">Nộp bài</button></div></div>
         <div class="grid grid-main"><section class="card"><div id="question-area"></div><div class="row-between" style="margin-top:14px"><button class="btn btn-secondary" id="prev" data-act="prev">Câu trước</button><button class="btn btn-ghost" id="flag" data-act="flag"></button><button class="btn btn-primary" id="next" data-act="next">Câu sau</button></div></section>
         <aside class="card"><h2 class="h-ic">${icon("quiz")}<span>Danh sách câu</span></h2><div class="palette" id="palette" style="margin-top:10px"></div></aside></div></div>`);
-    document.getElementById("question-area").addEventListener("input", event => {
+    const updateLive = event => {
         const list = event.target.closest("[data-ordering]");
         if (list) reordered.add(list.dataset.ordering);
-    });
+        const current = attempt.items[index];
+        const area = document.getElementById("question-area");
+        if (current && area) {
+            answers[current.item_id] = current.type === "ordering" && !reordered.has(current.item_id) ? null : readAnswer(area, current);
+            const dot = document.querySelector(`#palette [data-index="${index}"]`);
+            if (dot) dot.classList.toggle("is-answered", hasAnswer(answers[current.item_id]));
+        }
+    };
+    document.getElementById("question-area").addEventListener("input", updateLive);
+    document.getElementById("question-area").addEventListener("change", updateLive);
     draw();
     if (remaining !== null) { remaining += 1; tick(); timer = setInterval(tick, 1000); }
     document.addEventListener("visibilitychange", focusLost);

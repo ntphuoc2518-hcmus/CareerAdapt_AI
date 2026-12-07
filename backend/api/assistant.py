@@ -138,6 +138,15 @@ def admin_quota(admin_user: AuthenticatedUser = Depends(require_admin_user)):
     return ai_quota.overview(admin_user.user_id, admin=True)
 
 
+@router.post("/admin/quota/clear-refusal")
+def admin_clear_quota_refusal(admin_user: AuthenticatedUser = Depends(require_admin_user)):
+    """Xóa trạng thái tạm khóa do 429 trước đó (sau khi đổi khóa API hoặc nâng gói) mà vẫn giữ nguyên lịch sử sử dụng."""
+    from backend import ai_quota
+
+    cleared = ai_quota.clear_refusal()
+    return {"cleared": cleared, "quota": ai_quota.overview(admin_user.user_id, admin=True)}
+
+
 @router.get("/quota")
 def my_quota(current_user: AuthenticatedUser = Depends(get_current_user)):
     """6.8: hạn mức AI của bạn hôm nay và AI có đang dùng được không."""

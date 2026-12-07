@@ -27,6 +27,7 @@ from backend.store import store
 
 PROVIDER_DAY_ZONE = ZoneInfo("America/Los_Angeles")  # Google's quotas reset at midnight Pacific time
 NOT_REQUESTS = ("AI_RATE_LIMITED", "AI_NOT_CONFIGURED", "AI_QUOTA_EXHAUSTED", "AI_BUDGET")
+STANDARD_TOKENS_PER_TURN = 2500  # fixed unit so estimated turns left decreases monotonically as tokens are spent
 TASK_LABELS = {
     "assistant_turn": "Trợ lý AI (lượt hỏi)", "assistant": "Trợ lý AI (trả lời)", "grading": "Nhận xét bài làm", "lesson_feedback": "Nhận xét bài học", "assistant_summary": "Tóm tắt hội thoại", "embedding": "Tạo vector tri thức", "lesson_content": "Soạn nội dung bài học",
     "jd_analysis_summary": "Phân tích JD", "exam_ai_regrade": "Chấm lại tiêu chí chữ", "roadmap_personalize": "Cá nhân hóa lộ trình",
@@ -45,15 +46,43 @@ def _budget_day_start() -> str:
 
 
 def _latest_refusal() -> Optional[dict]:
-    """The last call the provider refused for quota, with what it said."""
-    row = store.db.one("SELECT detail, created_at FROM ai_usage_traces WHERE error = 'AI_RATE_LIMITED' AND detail IS NOT NULL ORDER BY created_at DESC LIMIT 1")
+    """The last active quota refusal from the provider (ignored once cleared or followed by a successful generation call)."""
+    row = store.db.one("SELECT trace_id, detail, created_at FROM ai_usage_traces WHERE error = 'AI_RATE_LIMITED' AND detail IS NOT NULL ORDER BY created_at DESC LIMIT 1")
     if not row:
         return None
     try:
-        quota = (json.loads(row["detail"]) or {}).get("quota")
+        parsed = json.loads(row["detail"]) or {}
     except (TypeError, ValueError):
         return None
-    return {**quota, "refused_at": row["created_at"]} if isinstance(quota, dict) else None
+    if not isinstance(parsed, dict) or parsed.get("cleared_at"):
+        return None
+    quota = parsed.get("quota")
+    if not isinstance(quota, dict):
+        return None
+    later_ok = store.db.one(
+        "SELECT 1 AS ok FROM ai_usage_traces WHERE created_at > ? AND status = 'OK' AND model IS NOT NULL AND task != 'embedding' LIMIT 1",
+        (row["created_at"],),
+    )
+    if later_ok:
+        return None
+    return {**quota, "refused_at": row["created_at"]}
+
+
+def clear_refusal() -> int:
+    """Clear active provider-refusal blocks (e.g. after switching API key or upgrading tier) without deleting usage traces."""
+    now = utcnow().isoformat()
+    rows = store.db.query("SELECT trace_id, detail FROM ai_usage_traces WHERE error = 'AI_RATE_LIMITED' AND detail IS NOT NULL")
+    cleared = 0
+    for row in rows:
+        try:
+            parsed = json.loads(row["detail"]) or {}
+        except (TypeError, ValueError):
+            continue
+        if isinstance(parsed, dict) and not parsed.get("cleared_at") and isinstance(parsed.get("quota"), dict):
+            parsed["cleared_at"] = now
+            store.db.execute("UPDATE ai_usage_traces SET detail = ? WHERE trace_id = ?", (json.dumps(parsed, ensure_ascii=False), row["trace_id"]))
+            cleared += 1
+    return cleared
 
 
 def provider_quota(now: Optional[datetime] = None) -> dict:
@@ -133,30 +162,66 @@ def exhausted_until() -> Optional[str]:
     return quota.get("resets_at") if quota["state"] == "EXHAUSTED" else None
 
 
-def my_usage(user_id: uuid.UUID) -> dict:
-    """The learner's own AI use in the current budget day: per feature, and when the budget starts again."""
+def my_usage(user_id: uuid.UUID, bud: Optional[dict] = None, pquota: Optional[dict] = None) -> dict:
+    """The learner's own AI use in the current budget day: interactive calls separated from background embedding,
+    realistic turns remaining, and when the budget resets."""
     start = _budget_day_start()
     rows = store.db.query(
         """SELECT task, COUNT(*) AS calls, COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens FROM ai_usage_traces
            WHERE user_id = ? AND created_at >= ? AND (input_tokens + output_tokens) > 0 GROUP BY task ORDER BY tokens DESC""", (str(user_id), start))
-    tasks = [{"task": row["task"], "label": task_label(row["task"]), "calls": row["calls"], "tokens": row["tokens"]} for row in rows]
+    tasks = [{"task": row["task"], "label": task_label(row["task"]), "calls": row["calls"], "tokens": row["tokens"],
+              "background": row["task"] == "embedding"} for row in rows]
     calls = sum(row["calls"] for row in tasks)
-    used = sum(row["tokens"] for row in tasks)
-    return {"tasks": tasks, "calls": calls, "average_per_call": round(used / calls) if calls else None,
-            "resets_at": (datetime.fromisoformat(start) + timedelta(days=1)).isoformat()}
+    interactive = [row for row in tasks if not row["background"]]
+    interactive_calls = sum(row["calls"] for row in interactive)
+    interactive_tokens = sum(row["tokens"] for row in interactive)
+    background_tokens = sum(row["tokens"] for row in tasks if row["background"])
+    avg = round(interactive_tokens / interactive_calls) if interactive_calls else None
+
+    bud = bud or budget(user_id)
+    pquota = pquota or provider_quota()
+    user_rem = bud["user"]["remaining"] if "user" in bud else 0
+    total_rem = bud["total"]["remaining"] if "total" in bud else user_rem
+    effective_remaining = min(user_rem, total_rem)
+    system_budget_out = total_rem <= 0 < user_rem
+    if pquota.get("state") in ("EXHAUSTED", "NOT_CONFIGURED") or effective_remaining <= 0:
+        estimated_turns_left = 0
+    else:
+        # Fixed standard denominator (2,500 tokens/turn) so spending tokens never makes the remaining count jump up.
+        turns = effective_remaining // STANDARD_TOKENS_PER_TURN
+        if turns == 0 and effective_remaining > 0:
+            turns = 1
+        if pquota.get("remaining") is not None:
+            turns = min(turns, int(pquota["remaining"]))
+        estimated_turns_left = int(turns)
+
+    return {
+        "tasks": tasks,
+        "calls": calls,
+        "interactive_calls": interactive_calls,
+        "background_tokens": background_tokens,
+        "average_per_call": avg,
+        "effective_remaining": effective_remaining,
+        "system_budget_out": system_budget_out,
+        "estimated_turns_left": estimated_turns_left,
+        "rate_per_minute": config.AI_CHAT_PER_MINUTE,
+        "resets_at": (datetime.fromisoformat(start) + timedelta(days=1)).isoformat(),
+    }
 
 
 def overview(user_id: Optional[uuid.UUID] = None, admin: bool = False) -> dict:
     from backend.ai_service import gateway
 
+    pquota = provider_quota()
+    bud = budget(user_id)
     view = {"provider": gateway.provider_name() or None, "model": config.LLM_MODEL or gateway.default_model(gateway.provider_name()) or None,
-            "provider_quota": provider_quota(), "budget": budget(user_id), "checked_at": utcnow().isoformat()}
+            "provider_quota": pquota, "budget": bud, "checked_at": utcnow().isoformat()}
     if admin:
         view["tasks"] = tasks_today()
     else:
-        # A learner sees their own budget and whether AI works now, not the system's totals.
-        view["budget"] = {key: value for key, value in view["budget"].items() if key != "total"}
-        view["provider_quota"] = {key: view["provider_quota"].get(key) for key in ("state", "resets_at", "remaining", "limit", "estimated")}
         if user_id is not None:
-            view["usage"] = my_usage(user_id)
+            view["usage"] = my_usage(user_id, bud=bud, pquota=pquota)
+        # A learner sees their own budget and whether AI works now, not the system's totals.
+        view["budget"] = {key: value for key, value in bud.items() if key != "total"}
+        view["provider_quota"] = {key: pquota.get(key) for key in ("state", "resets_at", "remaining", "limit", "estimated")}
     return view

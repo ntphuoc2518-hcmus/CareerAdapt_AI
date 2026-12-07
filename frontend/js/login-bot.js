@@ -22,14 +22,15 @@ import { faceSvg, setExpression } from "./faces.js";
     const act = bot.querySelector(".login-bot-act");
     const look = bot.querySelector(".login-bot-look");
     const message = document.getElementById("login-message");
-    const forms = ["login", "register", "forgot", "reset"].map(name => [name, document.getElementById(`${name}-form`)]).filter(([, form]) => form);
+    const forms = ["login", "register", "gmail", "forgot", "reset"].map(name => [name, document.getElementById(`${name}-form`)]).filter(([, form]) => form);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
     const ACTIONS = ["do-hop", "do-shake", "do-nod", "do-think"];
-    const GREETING = { login: "login.bot.hello", register: "login.bot.register", forgot: "login.bot.forgot", reset: "login.bot.reset" };
+    const GREETING = { login: "login.bot.hello", register: "login.bot.register", gmail: "login.bot.gmail", forgot: "login.bot.forgot", reset: "login.bot.reset" };
     const FIELD_LINES = {
         "login-email": "login.bot.email", "register-email": "login.bot.emailNew", "forgot-email": "login.bot.emailForgot",
-        "register-name": "login.bot.name"
+        "gmail-email": "login.bot.gmailEmail", "gmail-code": "login.bot.gmailCode",
+        "register-name": "login.bot.name", "gmail-name": "login.bot.name"
     };
     const tr = key => (window.i18n ? window.i18n.t(key) : key);
 
@@ -117,7 +118,7 @@ import { faceSvg, setExpression } from "./faces.js";
             return;
         }
         eyes("");
-        say(FIELD_LINES[input.id] || GREETING[mode()]);
+        say(input.dataset.botLine || FIELD_LINES[input.id] || GREETING[mode()]);
     }
 
     document.querySelectorAll(".login-form input").forEach(input => {

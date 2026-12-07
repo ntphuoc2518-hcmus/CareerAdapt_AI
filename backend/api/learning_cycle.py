@@ -151,8 +151,8 @@ def list_reminders(current_user: AuthenticatedUser = Depends(get_current_user)):
     active = [reminder_view(row, today) for row in store.db.query("SELECT * FROM reminder_jobs WHERE user_id = ? AND status = 'ACTIVE' ORDER BY scheduled_at DESC", (user,))]
     snoozed = [reminder_view(row, today) for row in store.db.query("SELECT * FROM reminder_jobs WHERE user_id = ? AND status = 'SNOOZED' ORDER BY snooze_until", (user,))]
     micro = store.db.query("SELECT micro_id, checkin_id, skill_code, activity_id, status, created_at, due_at FROM micro_assessments WHERE user_id = ? AND status = 'PENDING' ORDER BY created_at", (user,))
-    # Most pressing first: overdue, then review tests that are due, then what is coming up, then schedule notes.
-    order = {"OVERDUE": 0, "MINI_TEST": 1, "DUE_SOON": 2, "UNSCHEDULED": 3}
+    # Most pressing first: overdue, mandatory final exam once all lessons finish, review tests due, coming up, then schedule notes.
+    order = {"OVERDUE": 0, "FINAL_REQUIRED": 1, "MINI_TEST": 2, "DUE_SOON": 3, "UNSCHEDULED": 4}
     active.sort(key=lambda item: (order.get(item["state"], 9), item["days"] if item["days"] is not None else 0))
     return {
         "active": active, "snoozed": snoozed, "unread_count": len(active), "pending_mini_tests": micro,
@@ -421,6 +421,15 @@ def submit_micro_test(micro_id: str, body: MicroSubmission, current_user: Authen
 
         result["roadmap_update"] = replan(user_id, f"Mức {skill} được xác thực từ {previous if previous is not None else 'chưa đánh giá'} lên {new_level}.")
         if result["roadmap_update"]["changed"]:
+            payload["result"] = result
+            store.db.execute("UPDATE micro_assessments SET payload = ? WHERE micro_id = ?", (dumps(payload), micro_id))
+    if lesson and graded["passed"]:
+        from backend import final_assessment
+
+        final_now = final_assessment.status_for(user_id)
+        if final_now.get("eligible") and not final_now.get("passed_attempt_id"):
+            result["final_unlocked"] = True
+            run_scan(user_id)
             payload["result"] = result
             store.db.execute("UPDATE micro_assessments SET payload = ? WHERE micro_id = ?", (dumps(payload), micro_id))
     label = "Kiểm tra học phần" if lesson else "Mini-test"

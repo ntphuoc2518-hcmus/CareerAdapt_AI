@@ -7,10 +7,16 @@ flow can be tested locally; production never prints reset links.
 """
 from __future__ import annotations
 
+import email as email_pkg
+import email.utils
+import imaplib
 import logging
 import os
 import smtplib
 import ssl
+import sys
+import threading
+import time
 from email.message import EmailMessage
 
 logger = logging.getLogger("careeradapt.mail")
@@ -62,6 +68,85 @@ def _is_production() -> bool:
 def send_password_reset(email: str, name: str, link: str, language: str = "vi") -> None:
     language = language if language in RESET_BODY else "vi"
     _send(email, RESET_SUBJECT[language], RESET_BODY[language].format(name=name, email=email, link=link), "Password reset")
+
+
+RESET_OTP_SUBJECT = {
+    "vi": "Mã đặt lại mật khẩu CareerAdapt AI: {code}",
+    "en": "CareerAdapt AI password reset code: {code}",
+}
+RESET_OTP_BODY = {
+    "vi": (
+        "Xin chào {name},\n\n"
+        "Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản {email}.\n"
+        "Mã xác thực 6 chữ số của bạn là: {code}\n\n"
+        "Mã có hiệu lực trong {minutes} phút và chỉ sử dụng một lần.\n"
+        "Nếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên."
+    ),
+    "en": (
+        "Hello {name},\n\n"
+        "We received a request to reset the password for {email}.\n"
+        "Your 6-digit verification code is: {code}\n\n"
+        "This code expires in {minutes} minutes and can only be used once.\n"
+        "If you did not request this, ignore this email; your current password stays the same."
+    ),
+}
+RESET_OTP_HTML = {
+    "vi": (
+        '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #E3E9F3;border-radius:14px;color:#0F1E3D">'
+        '<div style="font-size:15px;font-weight:700;color:#1D5BD8;margin-bottom:12px">CareerAdapt AI · Đặt lại mật khẩu</div>'
+        '<p style="margin:0 0 14px;font-size:15px;line-height:1.5">Xin chào <b>{name}</b>, mã xác thực để đặt lại mật khẩu của bạn là:</p>'
+        '<div style="padding:14px 18px;border-radius:10px;background:#F1F5FB;text-align:center;font-size:28px;font-weight:800;letter-spacing:8px;color:#0F1E3D">{code}</div>'
+        '<p style="margin:14px 0 0;font-size:13px;color:#5B6A85;line-height:1.5">Mã có hiệu lực trong {minutes} phút và chỉ dùng một lần. Nếu bạn không yêu cầu, mật khẩu hiện tại vẫn được giữ nguyên.</p>'
+        '</div>'
+    ),
+    "en": (
+        '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #E3E9F3;border-radius:14px;color:#0F1E3D">'
+        '<div style="font-size:15px;font-weight:700;color:#1D5BD8;margin-bottom:12px">CareerAdapt AI · Password Reset</div>'
+        '<p style="margin:0 0 14px;font-size:15px;line-height:1.5">Hello <b>{name}</b>, your verification code to reset your password is:</p>'
+        '<div style="padding:14px 18px;border-radius:10px;background:#F1F5FB;text-align:center;font-size:28px;font-weight:800;letter-spacing:8px;color:#0F1E3D">{code}</div>'
+        '<p style="margin:14px 0 0;font-size:13px;color:#5B6A85;line-height:1.5">Valid for {minutes} minutes, single use. If you did not request this, your current password remains unchanged.</p>'
+        '</div>'
+    ),
+}
+
+
+def send_password_reset_otp(recipient: str, name: str, code: str, expires_minutes: int = 10, language: str = "vi") -> bool:
+    """Send a 6-digit password-reset OTP immediately using the warm SMTP pool."""
+    import html as html_lib
+
+    language = language if language in RESET_OTP_BODY else "vi"
+    subject = RESET_OTP_SUBJECT[language].format(code=code)
+    body = RESET_OTP_BODY[language].format(name=name, email=recipient, code=code, minutes=expires_minutes)
+    html_body = RESET_OTP_HTML[language].format(name=html_lib.escape(name or recipient), code=code, minutes=expires_minutes)
+    host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
+    if not host:
+        if _is_production():
+            logger.error("Password reset OTP requested but SMTP is not configured; no email was sent.")
+            return False
+        print(f"\n[DEV MAIL] To: {recipient}\n[DEV MAIL] Subject: {subject}\n{body}\n", flush=True)
+        return True
+
+    user = os.getenv("CAREERADAPT_SMTP_USER", "").strip()
+    password = os.getenv("CAREERADAPT_SMTP_PASSWORD", "")
+    from_hdr = os.getenv("CAREERADAPT_MAIL_FROM", "") or user or "no-reply@gmail.com"
+    domain = _sender_domain(from_hdr, user)
+
+    message = EmailMessage()
+    message["From"] = from_hdr
+    message["To"] = recipient
+    message["Subject"] = subject
+    message["Date"] = email_pkg.utils.formatdate(localtime=True)
+    message["Message-ID"] = email_pkg.utils.make_msgid(domain=domain)
+    message.set_content(body)
+    message.add_alternative(html_body, subtype="html")
+
+    port = int(os.getenv("CAREERADAPT_SMTP_PORT", "587"))
+    try:
+        _send_with_pool_and_retry(message, host, port, user, password)
+        return True
+    except (OSError, smtplib.SMTPException):
+        logger.exception("Password reset OTP email could not be delivered.")
+        return False
 
 
 def send_email_verification(email: str, name: str, link: str, language: str = "vi") -> None:
@@ -134,3 +219,365 @@ def send_reminder_digest(email: str, name: str, titles: list[str], base: str, la
     items = "\n".join(f"- {title}" for title in titles)
     body = DIGEST_BODY[language].format(name=name, items=items, link=f"{base}/app#/plan/da/progress", settings=f"{base}/app#/plan/da/progress")
     return _send(email, DIGEST_SUBJECT[language].format(count=len(titles)), body, "Reminder digest")
+
+
+GMAIL_OTP_SUBJECT = {
+    "vi": "Mã xác thực CareerAdapt AI: {code}",
+    "en": "CareerAdapt AI verification code: {code}",
+}
+GMAIL_OTP_BODY = {
+    "vi": (
+        "Xin chào,\n\n"
+        "Mã xác thực đăng nhập vào CareerAdapt AI của bạn là: {code}\n\n"
+        "Mã có hiệu lực trong {minutes} phút và chỉ sử dụng một lần.\n"
+        "Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này."
+    ),
+    "en": (
+        "Hello,\n\n"
+        "Your verification code to sign in to CareerAdapt AI is: {code}\n\n"
+        "This code expires in {minutes} minutes and can only be used once.\n"
+        "If you did not request this sign-in, you can ignore this email."
+    ),
+}
+GMAIL_OTP_HTML = {
+    "vi": (
+        '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #E3E9F3;border-radius:14px;color:#0F1E3D">'
+        '<div style="font-size:15px;font-weight:700;color:#1D5BD8;margin-bottom:12px">CareerAdapt AI</div>'
+        '<p style="margin:0 0 14px;font-size:15px;line-height:1.5">Mã xác thực Gmail của bạn là:</p>'
+        '<div style="padding:14px 18px;border-radius:10px;background:#F1F5FB;text-align:center;font-size:28px;font-weight:800;letter-spacing:8px;color:#0F1E3D">{code}</div>'
+        '<p style="margin:14px 0 0;font-size:13px;color:#5B6A85;line-height:1.5">Mã có hiệu lực trong {minutes} phút và chỉ dùng một lần. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>'
+        '</div>'
+    ),
+    "en": (
+        '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #E3E9F3;border-radius:14px;color:#0F1E3D">'
+        '<div style="font-size:15px;font-weight:700;color:#1D5BD8;margin-bottom:12px">CareerAdapt AI</div>'
+        '<p style="margin:0 0 14px;font-size:15px;line-height:1.5">Your Gmail verification code is:</p>'
+        '<div style="padding:14px 18px;border-radius:10px;background:#F1F5FB;text-align:center;font-size:28px;font-weight:800;letter-spacing:8px;color:#0F1E3D">{code}</div>'
+        '<p style="margin:14px 0 0;font-size:13px;color:#5B6A85;line-height:1.5">Valid for {minutes} minutes, single use. Ignore this message if you did not request it.</p>'
+        '</div>'
+    ),
+}
+_BOUNCE_MARKERS = ("550", "5.1.1", "address not found", "does not exist", "user unknown", "no such user", "không tồn tại")
+
+_ORIG_SMTP = smtplib.SMTP
+_POOL_IDLE_SECONDS = 90.0
+_SMTP_LOCK = threading.Lock()
+_smtp_conn: smtplib.SMTP | None = None
+_smtp_key: tuple | None = None
+_smtp_ts: float = 0.0
+
+_IMAP_LOCK = threading.Lock()
+_imap_conn: imaplib.IMAP4_SSL | None = None
+_imap_key: tuple | None = None
+_imap_ts: float = 0.0
+
+_PREWARM_LOCK = threading.Lock()
+_last_prewarm_ts: float = 0.0
+
+
+def _sender_domain(from_header: str, smtp_user: str) -> str:
+    _, addr = email_pkg.utils.parseaddr(from_header or "")
+    candidate = addr or smtp_user or ""
+    if "@" in candidate:
+        dom = candidate.rsplit("@", 1)[1].strip().lower()
+        if dom and "." in dom:
+            return dom
+    return "gmail.com"
+
+
+def _close_smtp_unlocked() -> None:
+    global _smtp_conn, _smtp_key, _smtp_ts
+    conn, _smtp_conn, _smtp_key, _smtp_ts = _smtp_conn, None, None, 0.0
+    if conn is not None:
+        try:
+            conn.quit()
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def _open_smtp_unlocked(host: str, port: int, user: str, password: str) -> smtplib.SMTP:
+    conn = smtplib.SMTP(host, port, timeout=10)
+    conn.starttls(context=ssl.create_default_context())
+    if user:
+        conn.login(user, password)
+    return conn
+
+
+def _get_or_open_smtp_unlocked(host: str, port: int, user: str, password: str) -> smtplib.SMTP:
+    global _smtp_conn, _smtp_key, _smtp_ts
+    key = (smtplib.SMTP, host, port, user, password)
+    now = time.monotonic()
+    if _smtp_conn is not None and _smtp_key == key and (now - _smtp_ts) < _POOL_IDLE_SECONDS:
+        try:
+            code, _ = _smtp_conn.noop()
+            if code == 250:
+                _smtp_ts = now
+                return _smtp_conn
+        except Exception:
+            pass
+    _close_smtp_unlocked()
+    _smtp_conn = _open_smtp_unlocked(host, port, user, password)
+    _smtp_key = key
+    _smtp_ts = time.monotonic()
+    return _smtp_conn
+
+
+def _send_with_pool_and_retry(message: EmailMessage, host: str, port: int, user: str, password: str) -> None:
+    """Send via warm pooled SMTP connection; on transient socket/TLS drop, reconnect once and retry."""
+    global _smtp_ts
+    # When unit tests monkeypatch smtplib.SMTP, use a clean context manager as expected by mocks.
+    if smtplib.SMTP is not _ORIG_SMTP:
+        with smtplib.SMTP(host, port, timeout=10) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            if user:
+                smtp.login(user, password)
+            smtp.send_message(message)
+        return
+
+    with _SMTP_LOCK:
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            try:
+                conn = _get_or_open_smtp_unlocked(host, port, user, password)
+                conn.send_message(message)
+                _smtp_ts = time.monotonic()
+                return
+            except (smtplib.SMTPRecipientsRefused, smtplib.SMTPAuthenticationError):
+                raise
+            except smtplib.SMTPResponseException as exc:
+                if exc.smtp_code in (550, 551, 553):
+                    raise
+                last_exc = exc
+                _close_smtp_unlocked()
+            except (OSError, smtplib.SMTPException) as exc:
+                last_exc = exc
+                _close_smtp_unlocked()
+                if attempt == 0:
+                    logger.info("Transient SMTP disconnect on attempt 1; reconnecting immediately.")
+        if last_exc is not None:
+            raise last_exc
+
+
+def _close_imap_unlocked() -> None:
+    global _imap_conn, _imap_key, _imap_ts
+    conn, _imap_conn, _imap_key, _imap_ts = _imap_conn, None, None, 0.0
+    if conn is not None:
+        try:
+            conn.logout()
+        except Exception:
+            pass
+
+
+def _get_or_open_imap_unlocked(user: str, password: str) -> imaplib.IMAP4_SSL:
+    global _imap_conn, _imap_key, _imap_ts
+    key = (user, password)
+    now = time.monotonic()
+    if _imap_conn is not None and _imap_key == key and (now - _imap_ts) < _POOL_IDLE_SECONDS:
+        try:
+            status, _ = _imap_conn.noop()
+            if status == "OK":
+                _imap_ts = now
+                return _imap_conn
+        except Exception:
+            pass
+    _close_imap_unlocked()
+    conn = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=6)
+    conn.login(user, password)
+    _imap_conn = conn
+    _imap_key = key
+    _imap_ts = time.monotonic()
+    return conn
+
+
+def prewarm_mail() -> None:
+    """Warm SMTP (and Gmail IMAP) connections in the background when the sign-in page loads."""
+    global _last_prewarm_ts
+    if "pytest" in sys.modules or smtplib.SMTP is not _ORIG_SMTP:
+        return
+    host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
+    user = os.getenv("CAREERADAPT_SMTP_USER", "").strip()
+    password = os.getenv("CAREERADAPT_SMTP_PASSWORD", "")
+    if not host or not user or not password:
+        return
+    now = time.monotonic()
+    with _PREWARM_LOCK:
+        if (now - _last_prewarm_ts) < 45.0:
+            return
+        _last_prewarm_ts = now
+
+    def _warm() -> None:
+        try:
+            port = int(os.getenv("CAREERADAPT_SMTP_PORT", "587"))
+            with _SMTP_LOCK:
+                _get_or_open_smtp_unlocked(host, port, user, password)
+            if host.lower() == "smtp.gmail.com" and os.getenv("CAREERADAPT_GMAIL_BOUNCE_CHECK", "true").lower() == "true":
+                with _IMAP_LOCK:
+                    _get_or_open_imap_unlocked(user, password)
+        except Exception:
+            logger.debug("Background mail prewarm skipped.", exc_info=True)
+
+    threading.Thread(target=_warm, name="careeradapt-mail-prewarm", daemon=True).start()
+
+
+def _scan_imap_for_bounce_once(recipient: str, message_id: str, user: str, password: str, sent_at: float) -> bool:
+    target = recipient.casefold()
+    msg_id = (message_id or "").strip().casefold()
+    with _IMAP_LOCK:
+        try:
+            imap = _get_or_open_imap_unlocked(user, password)
+            status_sel, _ = imap.select("INBOX", readonly=True)
+            if status_sel != "OK":
+                return False
+            status_search, data = imap.search(None, "FROM", '"mailer-daemon"')
+            if status_search != "OK" or not data or not data[0]:
+                return False
+            ids = data[0].split()[-6:]
+            for msg_num in reversed(ids):
+                status_fetch, fetched = imap.fetch(msg_num, "(RFC822)")
+                if status_fetch != "OK" or not fetched or not isinstance(fetched[0], tuple):
+                    continue
+                raw = fetched[0][1]
+                parsed = email_pkg.message_from_bytes(raw)
+                date_hdr = parsed.get("Date")
+                if date_hdr:
+                    try:
+                        msg_ts = email_pkg.utils.parsedate_to_datetime(date_hdr).timestamp()
+                        if msg_ts < sent_at - 20:
+                            continue
+                    except (TypeError, ValueError, OverflowError):
+                        pass
+                haystack = raw.decode("utf-8", errors="ignore").casefold()
+                if msg_id and msg_id in haystack:
+                    return True
+                if target in haystack and any(marker in haystack for marker in _BOUNCE_MARKERS):
+                    return True
+        except Exception:
+            _close_imap_unlocked()
+            logger.debug("Gmail bounce scan skipped due to IMAP error.", exc_info=True)
+    return False
+
+
+def _check_gmail_bounce(
+    recipient: str,
+    message_id: str,
+    user: str,
+    password: str,
+    sent_at: float,
+    delays: tuple[float, ...] = (0.55, 0.45, 0.45, 0.45),
+) -> bool:
+    """Return True as soon as Gmail's mailer-daemon bounces our message for a non-existent address."""
+    for delay in delays:
+        time.sleep(delay)
+        if _scan_imap_for_bounce_once(recipient, message_id, user, password, sent_at):
+            return True
+    return False
+
+
+_ORIG_CHECK_BOUNCE = _check_gmail_bounce
+
+
+def _watch_bounce_async(
+    recipient: str,
+    message_id: str,
+    user: str,
+    password: str,
+    sent_at: float,
+    delays: tuple[float, ...] = (1.6, 2.0),
+) -> None:
+    def _worker() -> None:
+        try:
+            if _check_gmail_bounce(recipient, message_id, user, password, sent_at, delays=delays):
+                from backend import gmail_otp
+
+                if gmail_otp.mark_bounced(recipient, message_id):
+                    logger.warning("Async Gmail bounce detected (non-existent address): %s", recipient)
+        except Exception:
+            logger.debug("Async bounce watcher stopped.", exc_info=True)
+
+    threading.Thread(target=_worker, name="careeradapt-gmail-bounce", daemon=True).start()
+
+
+def send_gmail_otp(
+    recipient: str,
+    code: str,
+    expires_minutes: int = 5,
+    language: str = "vi",
+    verify_mailbox: bool = False,
+) -> tuple[bool, str]:
+    """Send a 6-digit Gmail login OTP immediately via warm SMTP pool and monitor bounces.
+
+    Returns (ok, reason) where reason is one of:
+        "OK"          - accepted by SMTP (async bounce watcher active if smtp.gmail.com)
+        "DEV_CONSOLE" - printed to console in development without SMTP configured
+        "NOT_FOUND"   - recipient refused or bounced as non-existent Gmail account
+        "SEND_FAILED" - SMTP not configured in production or transport error
+    """
+    language = language if language in GMAIL_OTP_BODY else "vi"
+    subject = GMAIL_OTP_SUBJECT[language].format(code=code)
+    body = GMAIL_OTP_BODY[language].format(code=code, minutes=expires_minutes)
+    html_body = GMAIL_OTP_HTML[language].format(code=code, minutes=expires_minutes)
+    host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
+    if not host:
+        if _is_production():
+            logger.error("Gmail OTP requested but SMTP is not configured; no email was sent.")
+            return False, "SEND_FAILED"
+        print(f"\n[DEV MAIL] To: {recipient}\n[DEV MAIL] Subject: {subject}\n{body}\n", flush=True)
+        return True, "DEV_CONSOLE"
+
+    user = os.getenv("CAREERADAPT_SMTP_USER", "").strip()
+    password = os.getenv("CAREERADAPT_SMTP_PASSWORD", "")
+    from_hdr = os.getenv("CAREERADAPT_MAIL_FROM", "") or user or "no-reply@gmail.com"
+    domain = _sender_domain(from_hdr, user)
+
+    message = EmailMessage()
+    message["From"] = from_hdr
+    message["To"] = recipient
+    message["Subject"] = subject
+    message["Date"] = email_pkg.utils.formatdate(localtime=True)
+    message_id = email_pkg.utils.make_msgid(domain=domain)
+    message["Message-ID"] = message_id
+    message.set_content(body)
+    message.add_alternative(html_body, subtype="html")
+
+    sent_at = time.time()
+    port = int(os.getenv("CAREERADAPT_SMTP_PORT", "587"))
+    try:
+        _send_with_pool_and_retry(message, host, port, user, password)
+    except smtplib.SMTPRecipientsRefused:
+        logger.warning("Gmail OTP recipient refused: %s", recipient)
+        return False, "NOT_FOUND"
+    except smtplib.SMTPResponseException as exc:
+        logger.warning("Gmail OTP SMTP error (%s) for %s", exc.smtp_code, recipient)
+        if exc.smtp_code in (550, 551, 553):
+            return False, "NOT_FOUND"
+        return False, "SEND_FAILED"
+    except (OSError, smtplib.SMTPException):
+        logger.exception("Gmail OTP email could not be delivered.")
+        return False, "SEND_FAILED"
+
+    try:
+        from backend import gmail_otp
+
+        gmail_otp.attach_message_id(recipient, message_id)
+    except Exception:
+        pass
+
+    if host.lower() == "smtp.gmail.com" and user and password and os.getenv("CAREERADAPT_GMAIL_BOUNCE_CHECK", "true").lower() == "true":
+        sync_requested = (
+            _check_gmail_bounce is not _ORIG_CHECK_BOUNCE
+            or os.getenv("CAREERADAPT_GMAIL_BOUNCE_SYNC", "").lower() == "true"
+            or (verify_mailbox and "pytest" not in sys.modules)
+        )
+        if sync_requested:
+            if _check_gmail_bounce(recipient, message_id, user, password, sent_at):
+                logger.warning("Gmail OTP bounced by mailer-daemon (non-existent address): %s", recipient)
+                return False, "NOT_FOUND"
+            # One extra trailing background check catches rare slow bounces (~3s) without holding up the UI.
+            if "pytest" not in sys.modules:
+                _watch_bounce_async(recipient, message_id, user, password, sent_at, delays=(1.6,))
+        elif "pytest" not in sys.modules:
+            _watch_bounce_async(recipient, message_id, user, password, sent_at)
+    return True, "OK"

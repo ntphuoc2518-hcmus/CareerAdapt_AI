@@ -89,10 +89,21 @@ function hero(state, gap, journey) {
         status = `Đã hoàn tất quy trình ${esc(run.career_title)}`;
         tone = "is-done";
         const next = plan?.next_lesson;
-        line = next ? `Tiếp theo: <strong>${esc(next.title)}</strong> · Tuần ${next.week_number}` : "Cùng khám phá lộ trình Career Adapt và phát triển bản thân với sự hỗ trợ của AI.";
-        actions = `${next ? `<a class="btn btn-light" href="#/plan/da/roadmap/lesson/${esc(next.activity_id)}">${icon("play")}<span>Học tiếp</span></a>` : ""}
-            <a class="btn ${next ? "hero-btn-ghost" : "btn-light"}" href="#/plan/da/overview"><span>Xem kết quả và luyện tập</span>${icon("arrow")}</a>
-            <a class="btn hero-btn-ghost" href="#/plan/da/roadmap">${icon("route")}<span>Lộ trình kỹ năng</span></a>`;
+        const final = plan?.final || {};
+        if (final.passed_attempt_id) {
+            line = "Chúc mừng! Bạn đã đạt Bài đánh giá tổng hợp và chính thức hoàn thành toàn bộ lộ trình học tập.";
+            actions = `<a class="btn btn-light" href="#/plan/da/roadmap/final/result/${esc(final.passed_attempt_id)}">${icon("trophy")}<span>Xem tổng kết khóa học</span></a>
+                <a class="btn hero-btn-ghost" href="#/report">${icon("file")}<span>Báo cáo năng lực</span></a>`;
+        } else if (final.eligible) {
+            line = "Đã xong các bài học tuần · Bước bắt buộc cuối khóa: <strong>Bài đánh giá tổng hợp</strong>";
+            actions = `<a class="btn btn-light" href="#/plan/da/roadmap/final">${icon("trophy")}<span>Làm bài đánh giá tổng hợp</span></a>
+                <a class="btn hero-btn-ghost" href="#/plan/da/roadmap">${icon("route")}<span>Lộ trình kỹ năng</span></a>`;
+        } else {
+            line = next ? `Tiếp theo: <strong>${esc(next.title)}</strong> · Tuần ${next.week_number}` : "Cùng khám phá lộ trình Career Adapt và phát triển bản thân với sự hỗ trợ của AI.";
+            actions = `${next ? `<a class="btn btn-light" href="#/plan/da/roadmap/lesson/${esc(next.activity_id)}">${icon("play")}<span>Học tiếp</span></a>` : ""}
+                <a class="btn ${next ? "hero-btn-ghost" : "btn-light"}" href="#/plan/da/overview"><span>Xem kết quả và luyện tập</span>${icon("arrow")}</a>
+                <a class="btn hero-btn-ghost" href="#/plan/da/roadmap">${icon("route")}<span>Lộ trình kỹ năng</span></a>`;
+        }
     } else if (run) {
         status = `Đang ở bước ${run.step_index + 1}/${state.steps.length}: ${esc(state.steps[run.step_index].label)}`;
         tone = "is-active";

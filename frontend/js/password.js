@@ -23,17 +23,20 @@
         { id: "special", rules: ["special"], label: () => "pw.special" },
     ];
     const HIDE_DELAY_MS = 650;
+    const CHECK_SVG = `<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.3 5 8.8 9.5 3.5"/></svg>`;
 
     function attachPasswordChecklist(list, input, confirmInput, onChange, options = {}) {
         const context = () => (options.context ? options.context() : {});
         const groups = GROUPS.filter(group => !group.needsContext || options.context);
         if (confirmInput) groups.push({ id: "match", rules: ["match"], label: () => "pw.match" });
 
+        const keepVisible = Boolean(options.keepVisible);
         list.classList.add("pw-checklist");
+        list.classList.toggle("is-persistent", keepVisible);
         list.setAttribute("aria-live", "polite");
         list.innerHTML = `<li class="pw-checklist-title"></li>` + groups.map(group =>
             `<li data-group="${group.id}"><span class="pw-icon" aria-hidden="true"></span><span class="pw-text"></span><span class="pw-sr"></span></li>`
-        ).join("") + `<li class="pw-all-met" hidden><span class="pw-icon" aria-hidden="true">✓</span><span class="pw-text"></span></li>`;
+        ).join("") + `<li class="pw-all-met" hidden><span class="pw-icon" aria-hidden="true">${CHECK_SVG}</span><span class="pw-text"></span></li>`;
         const timers = {};
 
         function state() {
@@ -55,21 +58,25 @@
                 if (!met) remaining++;
                 item.querySelector(".pw-text").textContent = i18n.t(group.label(met ? group.rules : missing));
                 item.querySelector(".pw-sr").textContent = ` (${i18n.t(met ? "pw.met" : "pw.unmet")})`;
-                item.querySelector(".pw-icon").textContent = met ? "✓" : "";
+                item.querySelector(".pw-icon").innerHTML = met && !empty ? CHECK_SVG : "";
                 clearTimeout(timers[group.id]);
                 if (met && !empty) {
-                    // Show the green tick briefly, then collapse the satisfied requirement.
                     item.classList.add("is-met");
-                    timers[group.id] = setTimeout(() => item.classList.add("is-gone"), item.classList.contains("is-gone") ? 0 : HIDE_DELAY_MS);
+                    if (keepVisible) {
+                        item.classList.remove("is-gone");
+                    } else {
+                        // Show the green tick briefly, then collapse the satisfied requirement.
+                        timers[group.id] = setTimeout(() => item.classList.add("is-gone"), item.classList.contains("is-gone") ? 0 : HIDE_DELAY_MS);
+                    }
                 } else {
                     item.classList.remove("is-met", "is-gone");
                 }
             });
             const allMet = remaining === 0 && !empty;
             list.classList.toggle("is-complete", allMet);
-            list.querySelector(".pw-checklist-title").textContent = i18n.t("pw.title");
+            list.querySelector(".pw-checklist-title").textContent = i18n.t(keepVisible && allMet ? "pw.allMet" : "pw.title");
             const done = list.querySelector(".pw-all-met");
-            done.hidden = !allMet;
+            done.hidden = keepVisible || !allMet;
             done.querySelector(".pw-text").textContent = i18n.t("pw.allMet");
             if (confirmInput) {
                 const mismatch = confirmInput.value.length > 0 && !result.match;
