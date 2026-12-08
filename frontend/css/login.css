@@ -1479,12 +1479,13 @@ ul {
     display: none;
 }
 
-.login-social-group { display: grid; gap: 10px; }
-.login-social-btn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 18px; border: 1px solid var(--lp-border-strong); border-radius: var(--radius-md); background: var(--lp-surface); color: var(--lp-text); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); text-decoration: none; cursor: pointer; box-shadow: 0 1px 2px rgba(15, 30, 61, .05); transition: border-color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast) var(--ease-out); }
+.login-social-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.login-social-btn { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 48px; margin: 0; padding: 0 18px; border: 1px solid var(--lp-border-strong); border-radius: var(--radius-md); background: var(--lp-surface); color: var(--lp-text); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: 1.2; text-decoration: none; cursor: pointer; box-shadow: 0 1px 2px rgba(15, 30, 61, .05); transition: border-color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast) var(--ease-out); }
 .login-social-btn:hover { border-color: color-mix(in srgb, var(--lp-brand) 48%, var(--lp-border-strong)); background: var(--lp-chip); box-shadow: 0 4px 12px rgba(15, 30, 61, .08); transform: translateY(-1px); }
 .login-social-btn:active { transform: translateY(0); box-shadow: 0 1px 2px rgba(15, 30, 61, .05); }
 .login-social-btn svg { width: 20px; height: 20px; flex-shrink: 0; stroke: none; }
-.login-social-label { min-width: 196px; text-align: left; }
+.login-social-label { min-width: 186px; text-align: left; }
+html[lang="en"] .login-social-label { min-width: 148px; }
 :root[data-theme="dark"] .login-social-btn { box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 :root[data-theme="dark"] .login-social-btn:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
 
@@ -1545,7 +1546,7 @@ ul {
 .login-form-register .login-or { margin: 8px 0 6px; }
 .login-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .login-social-row { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-.login-social-compact { min-height: 44px; padding: 0 14px; gap: 9px; font-size: var(--fs-base); }
+.login-social-compact { height: 44px; padding: 0 14px; gap: 9px; font-size: var(--fs-base); }
 #register-checklist.is-idle { display: none; }
 #register-checklist:not(.is-complete) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding: 10px 12px; }
 #register-checklist .pw-checklist-title { grid-column: 1 / -1; }
