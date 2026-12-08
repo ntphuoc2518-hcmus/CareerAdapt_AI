@@ -1,271 +1,312 @@
 # CareerAdapt AI
 
-Phiên bản 6.9.0 (01/12/2026). Triển khai công khai: `docs/TRIEN_KHAI.md`.
+**Version:** `6.9.0` · **Academic Context:** Computational Thinking Course Project, VNUHCM – University of Science (HCMUS) · **Public Deployment Guide:** [`docs/TRIEN_KHAI.md`](docs/TRIEN_KHAI.md)
 
-Hệ thống phát triển năng lực Data Analyst bằng đánh giá có bằng chứng, mục tiêu theo JD và lộ trình học cá nhân hóa.
-Đồ án môn Tư duy Tính toán, HCMUS.
+CareerAdapt AI is an evidence-based competency assessment and personalized learning-roadmap platform for **Data Analyst** skill development. Rather than relying on self-reported proficiency claims or opaque LLM scoring, the system combines Job Description (JD) skill mapping, sandboxed practical diagnostic tasks, a deterministic rule engine, prerequisite-aware DAG weekly scheduling, spaced repetition, and a guardrailed AI study assistant.
 
-Hệ thống có hai màn hình. Màn hình chính gồm Bảng điều khiển, Quy trình Career Adapt, Kế hoạch Career Adapt, Tài nguyên và Tài khoản. Màn hình phụ là không gian riêng của quy trình: báo cáo kỹ năng → chọn JD → làm bài kiểm tra một lần → xem kết quả → tạo lộ trình → hoàn tất. Sau đó người học theo lộ trình, đặt chu kỳ, làm mini-test ở mục Kế hoạch.
+---
 
-Hệ thống hiện thực cho nghề Data Analyst. Backend Developer và QA Tester chỉ là giao diện mô phỏng, có nhãn rõ và bị máy chủ từ chối khi bắt đầu quy trình.
+## Table of Contents
 
-CareerAdapt AI không phải chứng chỉ nghề và không bảo đảm được nhận thực tập. Kết quả chỉ phản ánh tiêu chí và phạm vi các bài đã đo. Các ngưỡng, trọng số và mức mục tiêu là cấu hình khởi tạo của prototype, chưa phải chuẩn tuyển dụng đã kiểm định.
+1. [System Scope & Scientific Disclaimer](#system-scope--scientific-disclaimer)
+2. [Quick Start & Local Installation](#quick-start--local-installation)
+3. [System Architecture & Repository Structure](#system-architecture--repository-structure)
+4. [Deterministic Assessment & Scheduling Methodology](#deterministic-assessment--scheduling-methodology)
+5. [Interactive Workspaces](#interactive-workspaces)
+6. [Guardrailed AI Assistant & Hybrid Knowledge Retrieval](#guardrailed-ai-assistant--hybrid-knowledge-retrieval)
+7. [Authentication, Security, Sandboxing & Privacy](#authentication-security-sandboxing--privacy)
+8. [Internationalization & UI Design](#internationalization--ui-design)
+9. [Configuration Reference](#configuration-reference)
+10. [Testing & Continuous Integration](#testing--continuous-integration)
+11. [Known Limitations & Threats to Validity](#known-limitations--threats-to-validity)
 
-## Tải về và chạy lần đầu
+---
 
-Cần Python 3.10 trở lên (khuyến nghị 3.12 hoặc 3.13) và Git.
+## System Scope & Scientific Disclaimer
+
+- **Two-Interface Architecture:**
+  - **Main Hub:** Dashboard, *Career Adapt Process*, *Career Adapt Plan* (Skill Gap Overview, JD Alignment, Learning Roadmap, Progress & Leaderboard, Salary Insights, Reminders), Resource Catalog, and Profile/Account settings.
+  - **Dedicated Process Workspace:** Step-gated progression through Self-Assessment → Target JD Selection → Single-Attempt Practical Diagnostic Exam → Score & Gap Evaluation → Weekly Roadmap Generation → Mandatory Final Comprehensive Assessment.
+- **Track Implementation Scope:** Currently implemented for the **Data Analyst** track (`DATA_ANALYST`). *Backend Developer* and *QA Tester* appear in the UI strictly as labeled simulation previews and are rejected by the server if a learner attempts to start a process on them.
+- **Validity Disclaimer:** CareerAdapt AI is an academic prototype and **does not** issue accredited industry certifications or guarantee internship/employment placement. Evaluation outcomes strictly reflect the rubrics and task scope measured within the platform; proficiency thresholds, skill weights, and priority constants represent engineering baselines rather than psychometrically calibrated hiring standards.
+
+---
+
+## Quick Start & Local Installation
+
+### Prerequisites
+
+- **Python** `3.10+` (`3.12` or `3.13` recommended)
+- **Git**
+
+### Clone & Run Locally
 
 ```bash
 git clone https://github.com/ntphuoc2518-hcmus/CareerAdapt_AI.git
 cd CareerAdapt_AI
 ```
 
-**Windows:** nhấp đúp `start.bat`. Script tự tạo môi trường `.venv`, cài thư viện, chạy máy chủ và mở trang đăng nhập.
-
-**Windows (thủ công), macOS, Linux:**
+- **Windows (one-click launcher):** Double-click `start.bat`. The script creates `.venv`, installs dependencies, starts the FastAPI/Uvicorn server, and opens the login page.
+- **Windows (manual), macOS, and Linux:**
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+.venv\Scripts\activate          # macOS / Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python run.py
 ```
 
-Mở `http://127.0.0.1:8000/login`, bấm **Đăng ký** để tạo tài khoản học viên.
-
-Repository không chứa dữ liệu người dùng: cơ sở dữ liệu SQLite được tạo mới trong `data/` ở lần chạy đầu, từ các tệp dữ liệu khởi tạo (`data/*.json`, `data/*.csv`). Không cần tệp `.env`: khi thiếu, hệ thống chạy với cấu hình mặc định, không có AI (`LLM_PROVIDER=mock`), và vẫn chấm bài, tạo lộ trình đầy đủ. Muốn bật Gemini, sao chép `.env.example` thành `.env` rồi điền `LLM_PROVIDER=gemini` và khóa của bạn vào `LLM_API_KEY`. Không đưa `.env` lên Git.
-
-## Chạy ứng dụng
-
-Trên Windows, nhấp đúp `start.bat`. Script tự chuẩn bị môi trường và thư viện.
-
-Hoặc chạy thủ công:
+For reproducible environments matching the pinned lockfile (`requirements.lock`) or browser E2E tooling (`requirements-dev.lock` / `requirements-dev.txt`):
 
 ```bash
-pip install -r requirements.txt
-```
-
-Muốn cài đúng các phiên bản thư viện mà bộ test 5.46 đã chạy đạt, dùng `pip install -r requirements.lock` thay cho lệnh trên (thêm công cụ test giao diện: `pip install -r requirements-dev.lock`).
-
-```bash
-python run.py
-```
-
-Mở `http://127.0.0.1:8000/login`. Tài liệu API ở `http://127.0.0.1:8000/docs`.
-
-Đăng ký công khai chỉ tạo tài khoản học viên. Tạo tài khoản quản trị bằng lệnh:
-
-```bash
-python -m backend.create_admin
-```
-
-Lần chạy đầu, hệ thống tạo `data/careeradapt.sqlite3` và `data/accounts.sqlite3`. Nếu có tệp `data/learner_state_v1.json` từ bản cũ, dữ liệu trong đó được nhập một lần và tệp JSON gốc được giữ nguyên làm bản sao. Các tệp này chứa dữ liệu người dùng nên không được đưa lên Git (xem `.gitignore`).
-
-Khi nâng lên V5.1, lần chạy đầu tự sao lưu thành `data/careeradapt.sqlite3.pre-ai1.bak` rồi thêm các bảng AI, không đụng bảng cũ.
-
-Khi nâng từ V4, lần chạy đầu tự sao lưu database thành `data/careeradapt.sqlite3.pre-v2.bak` rồi mới thêm bảng và cột mới. Migration chỉ thêm, không sửa dữ liệu cũ. Kết quả cũ của học viên được chuyển vào lưu trữ khi họ bắt đầu quy trình mới.
-
-### Cấu hình
-
-Sao chép `.env.example` thành `.env` nếu cần đổi cấu hình.
-
-| Biến | Ý nghĩa |
-|---|---|
-| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | Dịch vụ AI: `mock`, `gemini`, hoặc `openai` (chỉ cho nhận xét bài chấm). Với `mock`, bài vẫn được chấm đầy đủ, Trợ lý vẫn tra cứu được và giao diện ghi rõ là không có AI. Mặc định của Gemini là `gemini-3.5-flash-lite`. |
-| `AI_EMBEDDING_MODEL` | Mô hình vector cho tìm kiếm theo nghĩa. Mặc định `gemini-embedding-2`. Đổi mô hình sẽ tạo lại vector. |
-| `LLM_MAX_RETRIES`, `LLM_TIMEOUT_SECONDS`, `AI_REQUEST_DEADLINE_SECONDS` | Số lần thử lại, thời gian chờ mỗi lần và tổng thời gian của một lượt hỏi. |
-| `AI_CHAT_PER_MINUTE`, `AI_DAILY_TOKENS_PER_USER`, `AI_DAILY_TOKENS_TOTAL` | Giới hạn tốc độ và token theo ngày. Vượt tốc độ trả về 429; hết token thì Trợ lý trả lời không qua AI. |
-| `AI_MAX_TOOL_ROUNDS`, `AI_CONTEXT_MESSAGES` | Số vòng gọi công cụ và số tin nhắn gửi kèm mỗi lượt. Phần cũ hơn được tóm tắt. |
-| `PORT`, `HOST` | Cổng và địa chỉ máy chủ khi chạy `run.py` hoặc `start.bat` (mặc định `8000`, `127.0.0.1`). Đổi `PORT` nếu cổng 8000 đã có chương trình khác dùng. |
-| `CAREERADAPT_OPEN_BROWSER` | `false` thì không tự mở trình duyệt khi khởi động. |
-| `CAREERADAPT_ENABLE_DEMO_TOOLS` | Hiện nút "Giả lập đến hạn". Luôn tắt ở production. |
-| `CAREERADAPT_ENABLE_FAULT_INJECTION` | Cho phép mô phỏng AI timeout, JSON sai, bất đồng, trích dẫn giả. Luôn tắt ở production. |
-| `CAREERADAPT_AUTO_LINK_CHECK` | Tự kiểm tra lại link học liệu đến hạn (cần Internet). |
-| `CAREERADAPT_LEGACY_ASSESSMENT_API` | Mở lại `POST /submissions` cho học viên. Chỉ dùng trong kiểm thử. |
-| `CAREERADAPT_ENV=production` | Bật cookie bảo mật, HSTS và tắt Swagger. Chỉ dùng khi chạy qua HTTPS. |
-| `CAREERADAPT_PUBLIC_URL` | Địa chỉ công khai dùng trong email đặt lại mật khẩu. Bắt buộc ở production; thiếu thì không gửi liên kết, để header Host giả không quyết định được liên kết. |
-| `CAREERADAPT_ALLOWED_HOSTS` | Danh sách tên miền được phép ở production (cách nhau bằng dấu phẩy). Yêu cầu tới Host khác bị từ chối. |
-| `CAREERADAPT_GRADING_WORKERS` | Số luồng chấm bài chạy nền (mặc định 2), cũng là số bài được chấm cùng lúc. |
-| `CAREERADAPT_SYNC_GRADING` | `true` thì chấm ngay trong yêu cầu nộp bài như bản cũ. Chỉ dùng khi gỡ lỗi. |
-| `CAREERADAPT_WORKERS` | Số tiến trình máy chủ khi chạy `run.py` (mặc định 1). Các tiến trình dùng chung một tệp SQLite: mỗi yêu cầu giữ khóa của người học và nạp lại phần tiến trình khác vừa đổi. |
-| `CAREERADAPT_USER_LOCK_WAIT`, `CAREERADAPT_USER_LOCK_LEASE` | Thời gian chờ khóa của một người học (mặc định 25 giây, quá thì trả 503 kèm `Retry-After`) và thời hạn khóa nếu tiến trình giữ khóa bị tắt đột ngột (mặc định 120 giây). |
-| `CAREERADAPT_SANDBOX` | Nơi chạy code SQL và Python của người học: `process` (mặc định, tiến trình con), `docker` (container, thiếu Docker thì không chạy code) hoặc `auto` (container nếu có, không thì tiến trình con). |
-| `CAREERADAPT_SANDBOX_IMAGE`, `CAREERADAPT_DOCKER_BIN` | Tên image sandbox (mặc định `careeradapt-sandbox:1`, dựng bằng `docker build -t careeradapt-sandbox:1 sandbox`) và lệnh Docker. |
-| `CAREERADAPT_TRUSTED_PROXIES` | Reverse proxy được phép gửi `X-Forwarded-For`, để giới hạn đăng nhập tính theo IP thật của người dùng. Mặc định `127.0.0.1`. |
-
-## Kiểm thử
-
-```bash
-python -m pytest tests -q
-```
-
-```bash
-python scripts/verify_seed.py
-```
-
-Test giao diện chạy Microsoft Edge hoặc Google Chrome có sẵn trên máy, ở chế độ không hiện cửa sổ. Cần cài Playwright một lần; thiếu thì các test này được bỏ qua:
-
-```bash
+pip install -r requirements.lock
 pip install -r requirements-dev.txt
 ```
 
-| Tệp | Nội dung |
-|---|---|
-| `tests/test_v4_jd.py` | JD-01 đến JD-04: nhập tệp, thư viện, ánh xạ, xác nhận, phiên bản, quyền riêng tư |
-| `tests/test_v4_grading.py` | GR-01 đến GR-07, SEC-01: bài trống, bài sai, AI giả bằng chứng, timeout, nộp trùng, sandbox |
-| `tests/test_v4_roadmap.py` | Gap, readiness, chu trình DAG, quỹ giờ, học liệu, RES-01 |
-| `tests/test_v4_learning_cycle.py` | RM-01 đến RM-04: chu kỳ, múi giờ, nhắc trùng, hoãn, mini-test |
-| `tests/test_v4_persistence.py` | Khởi động lại, nhập dữ liệu cũ, xóa dữ liệu, thời hạn lưu |
-| `tests/test_v4_reference_set.py` | 24 bài tham chiếu cho DA01-DA03, tính MAE |
-| `tests/test_v5_exam_bank.py` | Mọi câu trên cả hai bộ dữ liệu: đáp án đúng, sai, bỏ trống, lỗi trọng yếu, giới hạn mức |
-| `tests/test_ai_gateway.py` | Adapter Gemini, thử lại, timeout, sai cấu trúc, không lộ khóa |
-| `tests/test_ai_knowledge.py` | Phiên bản, duyệt, tìm kiếm lai, không có nội dung đề, migration |
-| `tests/test_ai_assistant.py` | Công cụ, cách ly tài khoản, nguồn, injection, giới hạn, chặn khi thi, nghiệp vụ AI |
-| `tests/test_ai_live.py` | Provider thật. Chỉ chạy với `CAREERADAPT_LIVE_AI=1` và khóa thật; bị bỏ qua nghĩa là chưa kiểm chứng |
-| `tests/test_workspaces.py` | Chọn đúng công cụ, chạy SQL và Python thật, chặn thao tác nguy hiểm, chấm theo kết quả chạy |
-| `tests/test_v5_process.py` | Thứ tự bước, một quy trình, khóa, timer, rời tab, AI lỗi, reset, cách ly tài khoản, migration |
-| `tests/test_learning_roadmap_2.py` | Đồng hồ học, trạng thái bài học, kiểm tra hoàn thành, ôn tập định kỳ, luyện tập, bài đánh giá tổng hợp, lập lại lộ trình |
-| `tests/test_background_grading.py` | Chấm nền: nộp trả về ngay, không chấm hai lần, chấm lại bài bị ngắt, giới hạn số luồng |
-| `tests/test_multiprocess.py` | Nhiều tiến trình thật trên một tệp SQLite: không khóa thì mất cập nhật, có khóa thì đủ; hai máy chủ thấy thay đổi của nhau |
-| `tests/test_container_sandbox.py` | Lệnh `docker run` (không mạng, chỉ đọc, giới hạn bộ nhớ, CPU, tiến trình, không quyền), thiếu Docker thì không chạy code, chạy qua bản thay thế docker; test container thật bị bỏ qua khi máy không có Docker |
-| `tests/test_ui_e2e.py` | Trình duyệt thật: đăng ký, đăng nhập, sai mật khẩu, đăng xuất, mọi trang chính trên máy tính và điện thoại, nút giao diện, chuông, Trợ lý, menu điện thoại, bắt đầu quy trình; trang Quản trị nội dung (đủ 11 mục, liên kết từng mục, tìm kiếm, lưu kỹ năng tùy chọn, form hiệu chỉnh đủ kỹ năng, thanh mục trên điện thoại) |
-| `tests/test_contributions.py` | Câu hỏi do chuyên gia đóng góp: quyền, kiểm tra tự động (đáp án mẫu, bài sai, cấu trúc, trùng lặp), duyệt bốn mắt, không tự duyệt, câu đã duyệt vào bài thi nhưng không bao giờ ra cho chính tác giả, ngừng dùng, xóa tài khoản; danh sách xác nhận của người duyệt, bản tiếng Anh (thiếu, còn tiếng Việt, mục thừa, chỉ phục vụ khi đã duyệt), migration cột mới |
-| `tests/test_audit_fixes_2026_11.py` | Các sửa theo kiểm định 12/11/2026: độ khó theo JD, chống lách từ khóa, giới hạn trắc nghiệm, 4 bộ dữ liệu, đổi mục tiêu, tuần trễ hạn, so khớp JD, liên kết email |
-| `tests/test_audit_2026_11_17.py` | Kiểm định 17/11/2026 (5.46): chống nhồi từ khóa (cụm đệm lặp, chép đề, câu liệt kê), mọi đáp án mẫu vẫn 100 trên 4 bộ dữ liệu, hủy đổi mục tiêu, bảng độ tin cậy, chính sách ngưỡng, bài tổng hợp bỏ dở được nộp nền, nhiều tab không ghi đè nhau, tín hiệu dán của máy chủ, lỗi thực tế trên trang bài học |
-| `tests/test_proxy_and_hosts.py` | Máy chủ uvicorn thật: Host ngoài danh sách bị từ chối; giới hạn đăng nhập tính theo IP thật sau proxy tin cậy |
+### Accessing the Application
 
-Bộ 24 bài tham chiếu do nhóm phát triển viết và gán nhãn. Kết quả cho thấy bộ quy tắc khớp rubric trên các ca đã biết, chưa phải số đo hiệu chỉnh trên người học thật.
+- **Web Application:** `http://127.0.0.1:8000/login` (public registration creates learner accounts; create an administrator account via `python -m backend.create_admin`).
+- **Interactive OpenAPI Specification:** `http://127.0.0.1:8000/docs` (automatically disabled when `CAREERADAPT_ENV=production`).
+- **Zero-Configuration Offline Mode:** No `.env` file is required for local development. When omitted, the server runs with `LLM_PROVIDER=mock`, initializing `data/careeradapt.sqlite3` and `data/accounts.sqlite3` from seed files (`data/*.json`, `data/*.csv`) while preserving full deterministic grading, DAG scheduling, and rule-based explanations. To enable Gemini, copy `.env.example` to `.env`, set `LLM_PROVIDER=gemini` and `LLM_API_KEY`, and never commit `.env` to Git.
+- **Automatic Database Migrations & Backups:** First startup on upgraded schemas automatically creates pre-migration backups (`data/careeradapt.sqlite3.pre-v2.bak`, `data/careeradapt.sqlite3.pre-ai1.bak`) and performs additive, non-destructive migrations. Legacy `data/learner_state_v1.json` records (if present) are imported once without altering the original file.
 
-## Kiến trúc
+---
 
-```
+## System Architecture & Repository Structure
+
+```text
 backend/
-  main.py                    Ứng dụng FastAPI, CSRF, phục vụ giao diện
-  database.py                SQLite: schema, giao dịch, ràng buộc duy nhất
-  store.py                   Dữ liệu runtime ghi xuyên xuống SQLite
-  catalog.py                 Thư viện JD và kho học liệu
-  targeting.py               Mục tiêu đang dùng, gap kèm giải thích
-  learning_cycle_service.py  Chu kỳ, quét đến hạn, chọn câu mini-test
-  career_process.py          Máy trạng thái quy trình, khóa bước, reset có lưu trữ
-  exam_service.py            Bài thi một lần: đồng hồ, tự lưu, vi phạm, nộp, chấm, kết luận
-  background.py              Tác vụ nền: nhắc, chấm lại, kiểm tra link, thời hạn lưu
-  ai_service/
-    llm_grader.py            Quy trình chấm: máy kiểm tra, AI giải thích, máy chủ quyết định
-    gateway.py               Cổng AI thống nhất: chat, JSON có schema, gọi công cụ, vector, thử lại, ghi mức dùng
-    assessment_provider.py   Nhận xét bài chấm với schema chặt, Gemini đi qua gateway
-    knowledge.py             Kho kiến thức: phiên bản, duyệt, chia đoạn, tìm kiếm lai có nguồn
-    career_context.py        9 công cụ chỉ đọc theo tài khoản đang đăng nhập
-    tool_registry.py         Danh sách công cụ mô hình được gọi, kiểm tra tham số
-    guardrails.py            Chặn khi đang thi, giới hạn, kiểm tra trích dẫn và con số
-    assistant.py             Trợ lý: vòng hội thoại, ngữ cảnh trang, tóm tắt lịch sử
-    task_engine.py           7 nghiệp vụ giải thích, có phương án theo quy tắc
-    security.py              Ẩn danh, xác minh trích dẫn
+  main.py                     FastAPI application, security headers, CSRF binding, SPA serving
+  config.py                   Environment variables, quotas, policy constants
+  database.py                 SQLite schema, transactions, unique constraints, schema migrations
+  store.py                    Write-through runtime state persisted to SQLite with per-user file locks
+  accounts.py                 Argon2id auth, username/email policies, session & password-reset management
+  email_validator.py          Fast (<60ms) UDP RFC 1035 DNS MX validation, domain/disposable checks
+  gmail_otp.py                Gmail 6-digit OTP sign-in and password-reset code persistence
+  google_auth.py              Google OAuth 2.0 client integration
+  mailer.py                   Pooled SMTP/IMAP delivery, HTML/plain templates, fast bounce detection
+  career_process.py           Process state machine, step gating, archived resets, goal switching
+  exam_service.py             Single-attempt exam lifecycle: authoritative timer, auto-save, submit
+  final_assessment.py         Mandatory end-of-course practical exam & completion gate
+  grading_queue.py            Asynchronous lease-backed background grading queue with crash recovery
+  targeting.py                Active JD target resolution, gap & priority calculation
+  learning_journey.py         Week/lesson progression, study heartbeats, progress stats, replanning
+  learning_cycle_service.py   Spaced review scheduler, inactivity detection, mini-test generation
+  lesson_checks.py            Post-lesson completion checks and cooldown enforcement
+  assessment_policy.py        Centralized scoring thresholds, cooldowns, and readiness gates
+  assessment_reliability.py   Read-only evidence provenance and confidence classification
+  contributions.py            Four-eyes peer-reviewed question authoring & dataset validation
+  background.py               Scheduled tasks: reminders, interrupted-grading recovery, link checks
   engine/
-    jd_parser.py             Đọc PDF/DOCX/TXT, trích xuất, ánh xạ kỹ năng
-    deterministic_grader.py  Bộ kiểm tra DA01-DA03
-    exam_grader.py           Ngân hàng đề theo độ khó, kiểm tra từng câu, giới hạn mức
-    rubric_engine.py         Điểm, ngưỡng đạt, lỗi trọng yếu
-    sql_sandbox.py           Chạy SQL trong tiến trình con dùng một lần
-    sql_sandbox_worker.py    Tiến trình cô lập, chỉ đọc bộ dữ liệu của đề
-    gap_coverage.py          Coverage, gap, readiness, ưu tiên
-    roadmap_planner.py       Chọn hoạt động theo gap và học liệu
-    dag_scheduler.py         Kiểm tra chu trình, xếp lịch theo tuần
-    link_checker.py          Kiểm tra URL, chặn địa chỉ nội bộ
-    test_engine.py           Ngân hàng câu hỏi và chấm câu hỏi khách quan
-  api/                       career_process, jds, submissions, roadmaps, resources, learning_cycle, admin_crud, ...
-frontend/                    Giao diện ES module thuần, không cần build, không dùng CDN
-data/                        Dữ liệu khởi tạo: blueprint, thư viện JD, học liệu, ánh xạ kỹ năng
-tests/                       Bộ kiểm thử
+    jd_parser.py              PDF/DOCX/TXT JD parsing and deterministic skill-weight mapping
+    deterministic_grader.py   Legacy DA01-DA03 verifiers
+    exam_grader.py            Difficulty-tiered item bank, per-item verifiers, level caps
+    rubric_engine.py          Weighted scoring, pass thresholds (70%), critical-fault gating
+    sql_sandbox.py            Single-use subprocess SQL execution sandbox
+    sql_sandbox_worker.py     Isolated read-only SQLite dataset worker
+    python_sandbox.py         Restricted Python execution subprocess (resource limits & audit hooks)
+    gap_coverage.py           Mathematical Coverage, Gap, Attainment, Priority & Readiness engine
+    roadmap_planner.py        Resource-backed activity selection and week allocation
+    dag_scheduler.py          Prerequisite DAG cycle verification and deadline-constrained scheduling
+    link_checker.py           External resource URL verification with SSRF/private-IP blocking
+    test_engine.py            Objective question bank and deterministic mini-test grading
+  ai_service/
+    gateway.py                Unified LLM gateway (chat, schema-validated JSON, tools, embeddings, retries)
+    llm_grader.py             Hybrid grading orchestration (deterministic verifier + AI feedback)
+    assessment_provider.py    Strict-schema assessment commentary provider
+    knowledge.py              Versioned knowledge store, chunking, hybrid lexical + cosine retrieval
+    career_context.py         9 account-scoped read-only context tools for the AI Assistant
+    tool_registry.py          Declarative tool schemas and runtime argument validation
+    guardrails.py             Exam lockouts (423), rate/token quotas, citation & numeric verification
+    assistant.py              Multi-turn study assistant, page-context binding, rolling summarization
+    task_engine.py            7 structured AI explainer tasks with rule-based fallbacks
+    security.py               PII anonymization and prompt-injection/citation defense
+  api/                        Modular FastAPI routers (auth, career_process, jds, roadmaps, admin, etc.)
+frontend/                     Buildless ES modules, custom CSS token system, local vendor/, zero CDNs
+data/                         Seed catalogs: skills, JDs, resources, exam banks, i18n catalogs
+deploy/ & sandbox/            Caddyfile reverse proxy & rootless Python/SQL Docker sandbox image
+scripts/                      Seed integrity verifier, SQLite online backups, i18n catalog extractor
+tests/                        Unit, integration, security, sandbox, audit, i18n, and Playwright E2E suites
 ```
 
-### Quy tắc nghiệp vụ
+---
 
-Phần này do code tính, không giao cho AI và không tính ở trình duyệt.
+## Deterministic Assessment & Scheduling Methodology
 
-- **Quy trình:** mỗi tài khoản chỉ có một quy trình chưa lưu trữ, ràng buộc bằng chỉ mục duy nhất. Máy chủ giữ bước hiện tại; API tự khai, JD, lộ trình từ chối yêu cầu sai bước. Sau khi có kết quả, người học có thể **đổi JD mục tiêu** (`POST /api/v1/career-process/change-goal`): mức đã xác thực, bài kiểm tra, bài học đã đạt và lịch sử được giữ, quy trình quay về bước chọn JD rồi sang thẳng bước lập lộ trình. Muốn làm lại toàn bộ thì reset; reset chỉ tác động đến tài khoản đó và giữ bản lưu trữ ẩn.
-- **Bài kiểm tra:** mỗi kỹ năng JD yêu cầu có đúng một câu, nên số câu là từ 1 đến 6 và không trùng chủ đề. Độ khó theo **mức JD yêu cầu** (mức 1 Cơ bản, 2 Trung bình, 3 Khó), không theo mức tự khai, nên ai cũng có thể chứng minh đúng mức JD cần. Đề rút từ ngân hàng 18 dạng câu trên 4 bộ dữ liệu (A-D); làm lại sau reset nhận bộ dữ liệu chưa gặp. Một quy trình chỉ có một lượt làm, đồng hồ theo máy chủ, bài tự lưu, nộp xong khóa. Rời màn hình lần thứ 3 thì tự nộp.
-- **Mức xác thực:** từ 70% đạt đúng độ khó của câu; từ 40% thấp hơn một mức; câu Khó có phần đúng được mức 1; bỏ trống là mức 0; lỗi trọng yếu giới hạn ở mức 1. Câu Cơ bản không chứng minh được quá mức 1.
-- **Chống lách bài viết:** một khái niệm chỉ được tính khi nằm trong câu còn ít nhất 3 từ của chính người viết ngoài các từ khóa của ý đó (liệt kê "mẫu nhỏ, t-test" không được điểm). Từ 5.46, chữ chép nguyên từ đề (5 từ liền) và cụm đệm lặp lại ở hai câu (4 từ liền) không được tính là lời giải thích, và câu nêu từ 3 khái niệm trở lên mà số từ riêng ít hơn số khái niệm bị coi là danh sách từ khóa. Câu có kiểm tra số liệu mà không có số liệu đúng nào thì tối đa mức 1, dù nêu đủ khái niệm.
-- **Chính sách ngưỡng:** mọi ngưỡng đạt và thời gian chờ nằm trong `backend/assessment_policy.py`; `GET /me/assessment-policy` trả đúng các số máy chủ đang áp dụng và trang Khoảng cách kỹ năng hiện chúng.
-- **Độ tin cậy đánh giá:** `GET /me/assessment-reliability` cho biết mỗi mức kỹ năng dựa trên bao nhiêu bài làm và loại kiểm tra nào (chạy code, số liệu tự tính, chỉ cụm từ khóa, câu hỏi đóng, người duyệt), xếp Cao / Trung bình / Thấp kèm lý do. Bảng chỉ đọc, không đổi mức.
-- **Lỗi thực tế:** trang bài học liệt kê các test case người học đã trượt ở bài làm thực hành gần nhất của kỹ năng đó (`backend/mistakes.py`), không đổi lịch hay mức.
-- **Hủy đổi mục tiêu:** khi đã bấm Đổi JD mục tiêu mà chưa chọn JD mới, `POST /api/v1/career-process/change-goal/cancel` đưa quy trình về đúng bước, trạng thái và thời điểm hoàn tất trước đó.
-- **Chấm nền:** nộp bài chỉ khóa câu trả lời rồi đưa bài vào hàng đợi chấm (`backend/grading_queue.py`), nên yêu cầu nộp trả về ngay. Một nhóm luồng cố định chấm bài, giới hạn số sandbox chạy cùng lúc. Bài bị ngắt khi máy chủ dừng được chấm lại ở lần quét nền kế tiếp; trạng thái `SUBMITTED → GRADING → GRADED` bảo đảm không chấm hai lần. Trong lúc chờ, giao diện hiện màn hình "Đang chấm bài" và tự mở kết quả.
-- **Chấm bài:** bài được lưu trước. Bộ kiểm tra chạy test case, rule engine tính điểm và cổng lỗi trọng yếu. AI chỉ nhận xét, không thể cộng điểm.
-- **Đạt:** từ 70/100 và không có lỗi trọng yếu. Mức 0-3 lấy từ hành vi rubric, không chỉ từ phần trăm.
-- **AI trong bài kiểm tra:** AI lỗi hoặc trích dẫn giả chỉ làm mất nhận xét AI, kết quả máy vẫn có hiệu lực, bài được gắn cờ cho quản trị viên.
-- **Trạng thái (bài theo API cũ):** `GRADED`, `NEEDS_REVIEW` (AI bất đồng hoặc trích dẫn giả), `PENDING_RETRY` (AI lỗi, tối đa 3 lần), `INCOMPLETE` (bài rỗng), `INVALID` (thiếu đầu ra bắt buộc). Chỉ `GRADED` và kết quả đã duyệt mới cập nhật hồ sơ, trong một giao dịch.
-- **Coverage** = tổng trọng số kỹ năng có bằng chứng hợp lệ. **Gap** = max(0, mục tiêu − hiện tại). Kỹ năng chưa đánh giá không có gap, không phải mức 0.
-- **Readiness** = 100 × tổng(trọng số × mức đạt) / coverage, chỉ mở khi coverage ≥ 80% và đủ kỹ năng cốt lõi.
-- **Ưu tiên** = trọng số × (gap / mục tiêu) / giờ ước tính; hòa thì xét cốt lõi, trọng số, mã kỹ năng.
-- **Roadmap:** kỹ năng chưa đo được xếp bài đánh giá trước. Học phần cần học liệu đã duyệt. Hoạt động chỉ chia nhỏ khi được phép và chỉ xếp khi hoàn thành kịp hạn. Không tự tăng giờ. Mọi phần không xếp được đều có lý do.
-- **Mini-test:** đạt mới được ghi nhận; một bài ôn tập ngắn tăng tối đa một mức và không bao giờ hạ mức. Đánh dấu hoàn thành học phần không làm thay đổi năng lực.
-- **Kiểm tra hoàn thành bài học:** trắc nghiệm (chọn, số, sắp xếp) xác nhận tối đa mức 2; mức 3 cần bài làm thực hành ở bài kiểm tra đầu vào hoặc bài đánh giá tổng hợp. Trượt thì sau 6 giờ mới mở bài mới, để người học ôn lại thay vì làm lại đến khi nhớ đáp án.
-- **Lịch học:** tuần đã qua ngày kết thúc mà còn bài chưa đạt được báo "Trễ N ngày"; nút "Dời lịch từ hôm nay" xếp lại các bài còn lại bắt đầu từ hôm nay và lưu thành phiên bản lộ trình mới.
-- **So khớp JD:** trang Khoảng cách kỹ năng so năng lực đã xác thực với mọi JD đã duyệt trong thư viện, dùng cùng công thức với JD đang chọn. Kỹ năng chưa đo được ghi là chưa đo, không tính là 0.
-- **Câu hỏi đóng góp:** chỉ tài khoản được quản trị viên cấp quyền mới viết được câu. Câu phải qua kiểm tra tự động trước khi gửi: đáp án mẫu đạt 100/100 trên cả 4 bộ dữ liệu, các bài sai điển hình dưới 40 điểm, cấu trúc hợp lệ, không trùng câu đã có. Sau đó một quản trị viên khác người viết đọc và quyết định (duyệt, yêu cầu sửa kèm lý do, không duyệt). Muốn duyệt, người duyệt phải xác nhận từng mục chỉ người mới đánh giá được (đã tự giải câu, đề rõ ràng, đúng độ khó, không lộ đáp án; và bản tiếng Anh cùng nghĩa nếu có); xác nhận được lưu cùng quyết định. Người viết có thể kèm bản tiếng Anh: phải dịch đủ mọi mục có chữ tiếng Việt hoặc bỏ trống toàn bộ; bản dịch chỉ được dùng sau khi duyệt. Khi duyệt, máy chủ kiểm tra lại lần nữa rồi mới xuất bản. Bài thi vẫn 1 câu mỗi kỹ năng, rút ngẫu nhiên trong các câu đã duyệt của ô đó, ưu tiên câu chưa gặp; tác giả không bao giờ nhận câu của chính mình.
-- **Sau hoàn tất:** kết luận bài kiểm tra và lộ trình được giữ nguyên. Tiến độ, chu kỳ và mini-test vẫn cập nhật.
+All grading decisions, verified skill levels, competency gaps, readiness gates, and schedules are computed deterministically on the backend. Neither an LLM nor the client browser can modify scores or bypass progression constraints.
 
-### An toàn và quyền riêng tư
+### 1. Process State Machine & Non-Destructive Goal Switching
+- Each account may hold **at most one unarchived Career Adapt process** at any time (enforced via a unique partial SQLite index).
+- Step transitions are server-enforced: endpoints for self-reporting, JD confirmation, exam submission, and roadmap generation reject out-of-order requests.
+- After completing diagnostic assessment, learners may switch their target JD via `POST /api/v1/career-process/change-goal` (preserving verified skill levels, exam history, and completed lessons) or revert an uncommitted goal change via `POST /api/v1/career-process/change-goal/cancel`. A full reset archives the prior process before starting anew.
 
-- Python chạy trong tiến trình con riêng (`backend/engine/python_sandbox.py`): kiểm tra mã trước khi chạy, môi trường trống, thư mục tạm chỉ có tệp dữ liệu, giới hạn CPU 8 giây, thời gian 20 giây, bộ nhớ 900 MB, một tiến trình, và móc kiểm soát chặn file ngoài thư mục, mạng, lệnh hệ thống.
-- SQL chạy trong tiến trình con riêng, không có biến môi trường, thư mục tạm, giới hạn thời gian và bộ nhớ, chỉ đọc bộ dữ liệu của đề. Bài Python trong quy trình được chạy thật trong sandbox nói trên.
-- Bài làm được ẩn danh trước khi gửi AI và luôn được coi là dữ liệu không đáng tin.
-- Bài thi mở ở hai tab: mỗi lần lưu gửi kèm thời điểm lưu trang đã biết; nếu tab khác đã lưu bản khác, máy chủ từ chối (409) thay vì ghi đè. Một lần lưu làm đáp án dài thêm từ 300 ký tự được máy chủ ghi nhận là dán, hiện ở phần kết quả để tham khảo, không ảnh hưởng điểm.
-- Mỗi học viên chỉ chạy một lần chạy code tại một thời điểm, kể cả khi có nhiều tiến trình máy chủ (lease trong SQLite).
-- Người dùng tải được dữ liệu và xóa toàn bộ hồ sơ, kể cả bản lưu trữ. Nội dung bài nộp theo API cũ tự xóa sau 90 ngày; bài kiểm tra trong quy trình được giữ để xem lại.
+### 2. Diagnostic Exam & Verified Level Mapping (`0–3`)
+- **Structure & Difficulty:** Exactly one practical task is sampled per skill required by the target JD ($1$ to $6$ non-overlapping tasks). Task difficulty matches the **JD target level** ($1$: Basic, $2$: Intermediate, $3$: Advanced)—independent of self-reported levels—across an 18-archetype bank instantiated over 4 distinct datasets (`A–D`). Re-taking after a reset selects an unseen dataset variant.
+- **Exam Integrity:** Single attempt per process, server-authoritative countdown timer, periodic auto-save, and automatic forced submission upon the 3rd window/tab departure event.
+- **Score-to-Level Mapping:**
+  - $\ge 70\%$ with zero critical faults $\rightarrow$ confirms the task's full target level.
+  - $40\% \le \text{score} < 70\%$ $\rightarrow$ assigns one level below the task target.
+  - Partial credit on an Advanced (Level 3) task $\rightarrow$ Level $1$; blank submission $\rightarrow$ Level $0$; critical fault $\rightarrow$ capped at Level $1$; Basic (Level 1) tasks cannot verify above Level $1$.
+- **Written-Response Anti-Gaming Heuristics:** Conceptual credit requires at least 3 original learner tokens beyond matched keywords. Five-word verbatim prompt copies, 4-word repeated filler phrases across sentences, and keyword-only lists ($\ge 3$ concepts with fewer unique non-keyword tokens than concepts) are ignored. Responses missing required computed quantitative evidence are capped at Level $1$.
+- **Provenance & Mistake Diagnostics:** Centralized policy constants (`backend/assessment_policy.py`) are exposed via `GET /me/assessment-policy`, evidence reliability levels (`High`/`Medium`/`Low`) via `GET /me/assessment-reliability`, and exact failed test cases from the latest practical attempt are surfaced directly on lesson pages (`backend/mistakes.py`).
 
-### Không gian làm bài
+### 3. Competency Metrics (`backend/engine/gap_coverage.py`)
 
-Mỗi câu trong `data/exam_items_v5.json` khai báo `workspace`, và `frontend/js/workspaces.js` chọn công cụ theo đúng trường này:
+Let $S$ be the JD skill catalog with non-negative normalized weights $w_s$, target levels $L_{\text{target}}(s) \in \{1,2,3\}$, and let $E \subseteq S$ denote the subset of skills with valid assessment evidence and verified levels $L_{\text{current}}(s) \in \{0,1,2,3\}$ (unassessed skills remain `UNASSESSED` rather than `0`):
 
-| `workspace` | Công cụ |
+$$\text{Coverage} = \sum_{s \in E} w_s$$
+
+$$\text{Gap}(s) = \begin{cases} \max\!\big(0,\, L_{\text{target}}(s) - L_{\text{current}}(s)\big) & \text{if } s \in E \\ \text{None} & \text{if } s \notin E \end{cases}$$
+
+$$\text{Attainment}(s) = \min\!\left(\frac{L_{\text{current}}(s)}{L_{\text{target}}(s)},\, 1.0\right), \quad s \in E$$
+
+$$\text{Readiness} = 100 \times \frac{\sum_{s \in E} w_s \cdot \text{Attainment}(s)}{\text{Coverage}} \quad \text{(unlocked iff } \text{Coverage} \ge 0.80 \text{ and } \{\text{SQL}, \text{DATA\_QUALITY}\} \subseteq E\text{)}$$
+
+$$\text{Priority}(s) = \frac{w_s \cdot \big(\text{Gap}(s) / L_{\text{target}}(s)\big)}{\max(\text{EstimatedHours}(s),\, 0.25)}$$
+
+Ties in learning priority are deterministically broken by: (1) core skill status, (2) higher JD weight, and (3) lexicographical `skill_code`.
+
+### 4. DAG Weekly Scheduling, Learning Cycle & Mandatory Final Assessment
+- **Prerequisite DAG & Hour Budgets (`dag_scheduler.py`, `roadmap_planner.py`):** Unassessed skills schedule diagnostic assessment ahead of remediation. Activities require approved, reachable resources and are split only when marked splittable. Weekly study-hour budgets are strictly respected—unschedulable activities are never silently dropped and instead appear with explicit reason codes (`NO_APPROVED_RESOURCE`, `INSUFFICIENT_HOURS`, `EXCEEDS_WEEKLY_BUDGET`, etc.).
+- **Lesson Completion & Spaced Review:** Study timers run via server-verified session heartbeats. Completion checks via objective tests can verify skills up to Level $2$ (enforcing a 6-hour cooldown after failure); Level $3$ confirmation requires practical execution at intake or in the final assessment. Spaced-repetition mini-tests reward mastery (+1 level max, capped cleanly) and never downgrade verified levels. Learners falling behind schedule receive overdue indicators and can trigger non-destructive forward replanning via `POST /api/v1/me/journey/replan`.
+- **Mandatory Final Comprehensive Assessment (`final_assessment.py`):** Completing all weekly lessons unlocks a mandatory end-of-course JD-aligned practical exam (requiring $\ge 70/100$ and $\ge 80\%$ JD coverage). Passing officially completes the roadmap (`COMPLETED`).
+
+### 5. Asynchronous Grading Queue & Question Contributions
+- **Background Grading (`grading_queue.py`):** Exam submissions lock answers immediately and enqueue grading jobs (`SUBMITTED → GRADING → GRADED`) executed by a bounded worker thread pool (`CAREERADAPT_GRADING_WORKERS`) with SQLite lease recovery for interrupted runs.
+- **Four-Eyes Authoring Workflow (`contributions.py`):** Authorized contributors can author new exam items that must pass automated validation (scoring $100/100$ on reference solutions across all 4 datasets, $< 40$ on typical flawed solutions, valid schema, and duplicate rejection) followed by an independent peer-admin checklist review. Exam assembly draws randomly across approved items while excluding items written by the examinee.
+
+---
+
+## Interactive Workspaces
+
+Each task in `data/exam_items_v5.json` specifies a `workspace` attribute rendered by `frontend/js/workspaces.js`:
+
+| `workspace` | Interactive Environment & Capabilities |
 |---|---|
-| `sql` | Trình soạn SQL, cấu trúc bảng, xem trước dữ liệu, chạy truy vấn thật, kết quả và lỗi |
-| `python` | Trình soạn Python, chạy thật, console, lỗi, bảng DataFrame, biểu đồ |
-| `report` | Soạn thảo Markdown có thanh định dạng, xem trước, đếm từ, tự lưu; bài cần thì có nút chèn các mục |
-| `data_quality` | Bảng dữ liệu lọc, sắp xếp, tự đánh dấu dòng lỗi, kèm khung trả lời |
-| `visualization` | Dựng biểu đồ xem trước, kèm khung trả lời |
+| `sql` | Embedded SQL editor, live table schema explorer, dataset preview, real SQLite execution results & errors |
+| `python` | Embedded Python editor, isolated execution output, console stdout/stderr capture, DataFrame tables, Matplotlib chart previews |
+| `report` | Markdown report editor with formatting toolbar, live preview, word counter, auto-save, and structured section templates |
+| `data_quality` | Interactive tabular dataset viewer with filtering, sorting, automatic anomaly row highlighting, and structured response editor |
+| `visualization` | Interactive chart builder with live preview paired with analytical commentary workspace |
 
-Mọi công cụ đều lưu một đáp án dạng văn bản, nên việc lưu, nộp và chấm dùng chung một đường. Câu trắc nghiệm ở Kiểm tra kiến thức giữ giao diện chọn đáp án sẵn có, theo trường `type` của câu.
+All workspaces serialize to a unified plain-text payload for consistent auto-save, submission, concurrency checking, and deterministic grading. Python execution grading (`py_parses`, `py_runs`, `section: output`) verifies syntax, clean runtime completion, and printed stdout outputs—ignoring values written inside source comments. Editor dependencies are bundled in `frontend/js/vendor/` to comply with strict zero-CDN Content Security Policy (CSP) headers.
 
-Python được chấm theo kết quả chạy thật: `py_parses` kiểm tra cú pháp, `py_runs` kiểm tra chạy xong không lỗi, các ca `section: output` đọc đúng những gì code in ra. Số viết trong comment không được tính. Thư viện editor nằm trong `frontend/js/vendor` vì chính sách bảo mật của trang không cho tải từ CDN.
+---
 
-### Giao diện và ngôn ngữ
+## Guardrailed AI Assistant & Hybrid Knowledge Retrieval
 
-- Sáng, Tối, Theo hệ thống: nút ở thanh trên, trang Hồ sơ và trang đăng nhập. Mặc định theo hệ thống, tự đổi khi thiết bị đổi và lưu trên trình duyệt.
-- Tiếng Việt, tiếng Anh: nút VI/EN ở thanh trên, trang Hồ sơ và trang đăng nhập. Lựa chọn lưu theo trình duyệt và tài khoản.
-- Tiếng Việt là bản gốc của mọi dữ liệu. Tiếng Anh được dịch lúc hiển thị (`frontend/js/translate.js`, `frontend/js/lang/en.json`), nên form quản trị không thể ghi đè nội dung gốc bằng bản dịch.
-- Đề thi và ngân hàng câu hỏi dịch phía máy chủ (`data/i18n/sensitive_en.json`, `backend/i18n.py`), vì `en.json` là tệp công khai. Bài tự luận nhận từ khóa và số viết theo cả hai ngôn ngữ.
-- Thêm chuỗi tiếng Việt mới thì phải thêm bản dịch: `tests/test_i18n.py` sẽ báo thiếu. Chuỗi không hiển thị cho người dùng ghi vào `tests/i18n_not_displayed.txt`. `scripts/i18n_extract.py` liệt kê toàn bộ chuỗi.
+- **Unified Gateway & Hybrid Search:** `backend/ai_service/gateway.py` standardizes chat completions, strict JSON-schema outputs, tool calling, embedding generation (`gemini-embedding-2`), retry/backoff handling, and per-user/global token accounting (`AI_DAILY_TOKENS_PER_USER`, `AI_DAILY_TOKENS_TOTAL`, plus provider quota tracking in `ai_quota.py` and `AI_THINKING_HEADROOM_TOKENS` for thinking models).
+- **Approved Knowledge Retrieval (`knowledge.py`):** Combines lexical matching and cosine similarity (`MIN_COSINE = 0.64`) over versioned, administrator-approved chunks. Exam banks, rubrics, blueprints, and private user records are strictly excluded from ingestion.
+- **Account-Scoped Read-Only Tools (`career_context.py`, `tool_registry.py`):** The assistant has access only to 9 read-only tools scoped strictly to the authenticated session user—it has no database write access, cannot accept arbitrary account IDs, and cannot generate SQL.
+- **Guardrails & Deterministic Fallbacks (`guardrails.py`, `security.py`, `task_engine.py`):**
+  - Requests during an active exam, graded assessment, or recently opened mini-test (last 30 minutes) are rejected with `423 Locked`.
+  - User inputs and tool results undergo PII anonymization prior to external API calls; responses undergo citation verification and numeric consistency checks.
+  - When API keys are absent or provider rate/token limits are hit, task explainers and study guidance fall back transparently to rule-based deterministic outputs labeled in the UI.
 
-### Trợ lý CareerAdapt AI
+---
 
-- Trợ lý bị máy chủ từ chối (423) khi đang làm bài kiểm tra, bài Kiểm tra kiến thức tính điểm, hoặc mini-test đã mở trong 30 phút gần nhất. Nội dung gõ lúc đó không được lưu.
-- Mô hình chỉ có công cụ đọc, không có công cụ ghi, không truyền được mã tài khoản và không tạo được SQL.
-- Câu trả lời chuyên môn phải trích dẫn nguồn đã truy xuất; không có nguồn hoặc dữ liệu thì Trợ lý nói chưa đủ căn cứ. Số liệu cá nhân hiển thị trong khung riêng lấy trực tiếp từ backend.
-- Ngân hàng đề, đề thi, rubric, blueprint và dữ liệu người dùng không được nhập vào kho kiến thức. Tài liệu tải lên lặp lại nội dung đề bị từ chối.
-- Gửi cho nhà cung cấp AI nghĩa là gửi câu hỏi và kết quả công cụ đã ẩn danh. Theo điều khoản Gemini, gói không trả phí có thể dùng nội dung để cải thiện sản phẩm, nên dữ liệu học viên thật cần dự án có thanh toán.
+## Authentication, Security, Sandboxing & Privacy
 
-## Giới hạn hiện tại
+- **Authentication & Session Management (`accounts.py`, `auth_routes.py`, `gmail_otp.py`, `email_validator.py`, `google_auth.py`):**
+  - Passwords hashed with **Argon2id** (`pwdlib[argon2]`); primary login enforces strict `4–24` character username + password validation.
+  - **Google OAuth 2.0** sign-in and **Gmail 6-digit OTP** sign-in / in-page password reset, backed by pooled warm SMTP/IMAP sockets (`mailer.py`), fast `<60ms` RFC 1035 UDP DNS MX pre-validation, typo/disposable domain blocking, and rapid mailbox bounce detection.
+  - Active session counter per user with one-click revocation of all other signed-in devices (`POST /api/v1/auth/sessions/revoke-others`).
+- **Execution Sandboxing (`python_sandbox.py`, `sql_sandbox_worker.py`, `sandbox/`):**
+  - `process` mode (default): Single-use subprocesses with scrubbed environments, isolated temporary working directories containing read-only task datasets, `8s` CPU / `20s` wall-clock timeout, `900 MB` memory cap, single-process limit, and Python `sys.addaudithook` restrictions blocking network sockets, external filesystem writes, and subprocess spawning. Only one code run per learner executes concurrently (SQLite lease).
+  - `docker` mode (`CAREERADAPT_SANDBOX=docker`): Isolates learner SQL/Python inside an unprivileged, read-only, `--network none` container (`careeradapt-sandbox:1`) with strict CPU, RAM, and PID limits.
+- **Concurrency, Integrity & Privacy:**
+  - Optimistic multi-tab concurrency control (`409 Conflict` on stale writes) and informational paste-delta telemetry ($\ge 300$ characters added in one save, non-punitive).
+  - Session-bound double-submit CSRF tokens, `Strict` `HttpOnly` cookies, HSTS in production, strict `CARERADAPT_ALLOWED_HOSTS` checking, and trusted reverse-proxy `X-Forwarded-For` parsing.
+  - Legacy submission payloads auto-prune after 90 days; learners can export all personal data in JSON (`GET /api/v1/me/export`), share verified skill badges via opt-in revocable public links (`/api/v1/me/public-profile`), purge learning data (`DELETE /api/v1/me/data`), or permanently self-delete student accounts (`DELETE /api/v1/auth/me`).
 
-- Đã kiểm chứng với Gemini thật qua `tests/test_ai_live.py` (9 test). Đường nhận xét bài chấm bằng AI và provider OpenAI chưa thử với dịch vụ thật. Khi chưa có khóa, tóm tắt JD, giải thích và kết luận do quy tắc tạo ra và giao diện ghi rõ.
-- Ngưỡng `MIN_COSINE` = 0,64 được đo trên 18 câu với `gemini-embedding-2`. Đổi mô hình vector thì phải đo lại.
-- Tốc độ Gemini dao động: đã đo từ vài giây đến khoảng 26 giây mỗi lượt gọi. Nếu Trợ lý hay chuyển sang tra cứu, tăng `LLM_TIMEOUT_SECONDS` và `AI_REQUEST_DEADLINE_SECONDS`.
-- Gói Gemini không trả phí có giới hạn tần suất thấp. Khi bị giới hạn, Trợ lý tự chuyển sang tra cứu không qua AI, và vector được tạo dần theo từng lượt nền.
-- Kho kiến thức mới có dữ liệu danh mục, chưa có nội dung bài học. Dữ liệu danh mục mang trạng thái duyệt `seed-import`, chưa có người đọc lại. `data/knowledge/huong_dan_career_adapt.md` là bản nháp, cần quản trị viên duyệt trước khi Trợ lý dùng.
-- Ẩn danh dựa trên mẫu và tên, email của chính tài khoản, nên có thể sót thông tin định danh do người dùng tự gõ.
-- Kiểm tra con số chỉ xét phần trăm, điểm, giờ và mức. Câu trả lời đã có dữ liệu từ công cụ có thể kèm nhận định không có nguồn.
-- Đề do hệ thống chọn từ ngân hàng đã có test case, không do AI sinh, để điểm luôn kiểm chứng được. Ngân hàng mới và mô tả mức tự khai do nhóm phát triển soạn, chưa qua người phụ trách nội dung duyệt.
-- Trình duyệt chỉ phát hiện được chuyển tab, rời cửa sổ, dán và sao chép. Không phát hiện được điện thoại hay thiết bị thứ hai, nên không gọi là giám sát bằng AI.
-- Mặc định sandbox chạy code trong tiến trình con. Nó chặn tốt lỗi vô ý và lạm dụng thông thường, nhưng móc kiểm soát của Python không phải ranh giới bảo mật tuyệt đối. Triển khai công khai nên đặt `CAREERADAPT_SANDBOX=docker`. Chế độ container đã được kiểm qua bản thay thế lệnh docker, chưa chạy với Docker thật vì máy phát triển không cài Docker.
-- Ba bài cũ DA01-DA03 ở luồng quản trị vẫn phân tích tĩnh mã Python như trước.
-- Bốn biến thể của một câu cùng dạng, chỉ khác bộ dữ liệu, nên reset nhiều lần vẫn có thể quen đề. Đã có chức năng để chuyên gia đóng góp câu (5.35), nhưng ngân hàng vẫn chỉ có 1 dạng câu mỗi ô kỹ năng × độ khó cho đến khi chuyên gia thật viết và được duyệt. Nhóm không dùng AI viết câu. Câu đóng góp không kèm bản tiếng Anh sẽ hiện bằng tiếng Việt ở giao diện tiếng Anh; hệ thống chỉ kiểm tra bản dịch đủ mục và không còn chữ tiếng Việt, còn nghĩa có đúng không do người duyệt xác nhận.
-- Chạy được nhiều tiến trình trên một máy (`CAREERADAPT_WORKERS`), dùng chung một tệp SQLite. Mỗi tiến trình vẫn giữ bản sao trong bộ nhớ và nạp lại khi tiến trình khác thay đổi, nên chưa chạy được trên nhiều máy. Hàng đợi chấm dùng lease trong SQLite để một bài chỉ được một tiến trình chấm.
-- Mục tiêu MAE trên tập giữ lại, độ ổn định AI, và thử với 12 người học cần dữ liệu thực nghiệm của nhóm.
-- Học liệu và JD khởi tạo được kiểm tra link tự động ngày 01/11/2026 và gắn người duyệt `seed-import`. Người phụ trách nội dung vẫn cần xác nhận nội dung trước khi dùng chính thức. Thời lượng học liệu là ước tính của nhóm.
-- JD ngân hàng VIB đang ở trạng thái cần duyệt vì trang nguồn tải bằng JavaScript nên chưa đối chiếu được.
-- Ở chế độ `process`, giới hạn bộ nhớ của sandbox phụ thuộc hệ điều hành. Chế độ `docker` dùng giới hạn của container.
-- Dùng SQLite, phù hợp một máy chủ. Khi cần nhiều máy chủ nên chuyển sang PostgreSQL.
-- Khóa ngoại chỉ có giữa các bảng trong `careeradapt.sqlite3` (10 bảng con). Mã người dùng trỏ sang tệp `accounts.sqlite3` khác nên SQLite không ràng buộc được; tính nhất quán đó vẫn do code bảo đảm. `exam_responses` và `exam_events` chứa dòng của cả hai loại bài thi nên chưa có khóa ngoại.
-- Ở tiếng Anh, nội dung người dùng tự viết, JD họ nhập và nhận xét hoặc tóm tắt AI đã lưu từ trước giữ nguyên ngôn ngữ gốc. Giá trị trong bộ dữ liệu đề (Nam, Bac, Trung, Tay) cũng giữ nguyên vì là dữ liệu của đề. Bản dịch do nhóm phát triển soạn, chưa qua người phụ trách nội dung duyệt. Email hệ thống chưa được kiểm tra theo ngôn ngữ.
+---
+
+## Internationalization & UI Design
+
+- **Adaptive Themes:** Light, Dark, and System-synced themes stored per browser.
+- **Bilingual Support (Vietnamese / English):**
+  - Vietnamese serves as the canonical data source across databases and admin forms.
+  - English renders via a non-destructive presentation translation layer (`frontend/js/translate.js` + `frontend/js/lang/en.json`), preventing accidental overwriting of canonical records with translated strings.
+  - Sensitive exam banks and grading templates are translated exclusively on the server (`backend/i18n.py`, `data/i18n/sensitive_en.json`) behind admin-only APIs so exam prompts never leak into public JS bundles.
+  - Completeness and placeholder parity are enforced continuously by `scripts/i18n_extract.py` and `tests/test_i18n.py`.
+- **Design System Enforcement:** `tests/test_design_system.py` enforces tokenized typography, color, motion, and z-index scales (`frontend/css/tokens.css`), zero duplicate CSS declarations within selectors, and zero sub-pixel typography artifacts.
+
+---
+
+## Configuration Reference
+
+Copy `.env.example` to `.env` to override defaults (never commit `.env`):
+
+| Variable | Description & Default |
+|---|---|
+| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | AI backend (`mock`, `gemini`, or `openai` for grading feedback only). Default `mock` runs offline with full deterministic grading & rule-based explanations; Gemini defaults to `gemini-3.5-flash-lite`. |
+| `AI_EMBEDDING_MODEL` | Vector model for semantic knowledge search (default `gemini-embedding-2`; changing models triggers re-embedding). |
+| `LLM_MAX_RETRIES`, `LLM_TIMEOUT_SECONDS`, `AI_REQUEST_DEADLINE_SECONDS` | Retry count (`2`), per-call timeout (`20.0s`), and end-to-end turn deadline (`45s`). |
+| `AI_CHAT_PER_MINUTE`, `AI_DAILY_TOKENS_PER_USER`, `AI_DAILY_TOKENS_TOTAL` | Per-minute request limit (`8`, HTTP `429` on exceed) and daily user/system token caps (`500,000` / `5,000,000`). |
+| `AI_MAX_TOOL_ROUNDS`, `AI_CONTEXT_MESSAGES`, `AI_THINKING_HEADROOM_TOKENS` | Max tool-calling rounds (`4`), retained recent messages (`12`), and output token headroom for thinking models (`4096`). |
+| `PORT`, `HOST`, `CAREERADAPT_OPEN_BROWSER` | Server bind port/host (default `8000`, `127.0.0.1`) and automatic browser launch on startup (`true`). |
+| `CAREERADAPT_ENV`, `CAREERADAPT_PUBLIC_URL`, `CAREERADAPT_ALLOWED_HOSTS` | Set `CAREERADAPT_ENV=production` over HTTPS to enable Secure cookies, HSTS, and disable `/docs`. `CAREERADAPT_PUBLIC_URL` (required in production for email links) and comma-separated `CAREERADAPT_ALLOWED_HOSTS` prevent Host-header spoofing. |
+| `CAREERADAPT_TRUSTED_PROXIES` | Trusted reverse proxies allowed to supply `X-Forwarded-For` for real-IP login rate limiting (default `127.0.0.1`). |
+| `CAREERADAPT_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `CAREERADAPT_MAIL_FROM` | Outbound SMTP credentials for email verification, Gmail OTP codes, and password resets; IMAP checks support rapid bounce detection. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth 2.0 Web Client credentials (redirects to `<CAREERADAPT_PUBLIC_URL>/api/v1/auth/google/callback`). |
+| `CAREERADAPT_REQUIRE_EMAIL_VERIFICATION` | Enforce email confirmation before first password sign-in (`true` in production, `false` in development). |
+| `CAREERADAPT_GRADING_WORKERS`, `CAREERADAPT_SYNC_GRADING` | Background grading thread pool size (default `2`); set `CAREERADAPT_SYNC_GRADING=true` only for debugging. |
+| `CAREERADAPT_WORKERS`, `CAREERADAPT_USER_LOCK_WAIT`, `CAREERADAPT_USER_LOCK_LEASE` | Multi-process server workers (default `1`) sharing SQLite via per-user locks (`25s` wait timeout → `503 Retry-After`, `120s` stale-lease recovery). |
+| `CAREERADAPT_SANDBOX`, `CAREERADAPT_SANDBOX_IMAGE`, `CAREERADAPT_DOCKER_BIN` | Sandbox execution mode: `process` (default), `docker` (containerized; refuses execution if Docker is unavailable), or `auto`. Default image: `careeradapt-sandbox:1` (built via `docker build -t careeradapt-sandbox:1 sandbox`). |
+| `CAREERADAPT_AUTO_LINK_CHECK` | Background HTTP reachability checks for expiring resource URLs (`true`). |
+| `CAREERADAPT_ENABLE_DEMO_TOOLS`, `CAREERADAPT_ENABLE_FAULT_INJECTION`, `CAREERADAPT_LEGACY_ASSESSMENT_API` | Testing/demo toggles (simulate overdue items, AI faults, legacy `/submissions`). **Must remain `false` in production.** |
+| `CAREERADAPT_LOG_DIR`, `CAREERADAPT_LOG_LEVEL`, `SENTRY_DSN`, `CAREERADAPT_BACKUP_DIR`, `CAREERADAPT_BACKUP_KEEP_DAYS` | Rotating file logging (`5 MB × 10`), optional Sentry telemetry, and automated SQLite online backup retention (`scripts/backup.py`, default `14` days). |
+
+### Production Deployment (Docker Compose)
+
+`docker-compose.yml` provisions an isolated 3-container production stack (documented in [`docs/TRIEN_KHAI.md`](docs/TRIEN_KHAI.md)):
+1. **`app`:** Non-root, read-only container with `no-new-privileges`, `cap_drop: ALL`, `/tmp` tmpfs, and persistent volume `careeradapt-data` at `/var/lib/careeradapt`.
+2. **`proxy`:** `caddy:2.10` providing automatic Let's Encrypt HTTPS certificates gated behind `/health/ready`.
+3. **`backup`:** Automated 24-hour SQLite online backup worker (`scripts/backup.py --every-hours 24`).
+
+---
+
+## Testing & Continuous Integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs seed verification, Python syntax/lint checks (`compileall`, `ruff`), frontend JavaScript syntax validation (`node --check frontend/js/**/*.js`), and the full non-E2E/non-live pytest suite on Python `3.13` and Node `20`.
+
+### Common Verification Commands
+
+```bash
+# Run full automated test suite (excluding live external AI calls)
+python -m pytest tests -m "not live" -q
+
+# Validate catalog & seed integrity
+python scripts/verify_seed.py
+
+# Run browser E2E tests (requires Playwright & Edge/Chrome)
+python -m pytest tests/test_ui_e2e.py -q
+
+# Run live Gemini provider integration checks (requires real API key)
+CAREERADAPT_LIVE_AI=1 LLM_PROVIDER=gemini LLM_API_KEY=... python -m pytest tests/test_ai_live.py -q
+```
+
+### Selected Test Suites
+
+| Test Module | Coverage Scope |
+|---|---|
+| `tests/test_v4_jd.py`, `test_v4_grading.py`, `test_v4_roadmap.py`, `test_v4_learning_cycle.py`, `test_v4_persistence.py` | End-to-end JD ingestion, grading edge cases, DAG roadmap constraints, spaced review cycles, persistence & data purge |
+| `tests/test_v4_reference_set.py` | 24 developer-labeled reference submissions across `DA01–DA03` verifying rubric/MAE consistency |
+| `tests/test_v5_exam_bank.py`, `test_v5_process.py`, `test_workspaces.py` | Full exam bank over datasets `A–D`, process state machine locking, isolated SQL & Python sandbox grading |
+| `tests/test_ai_gateway.py`, `test_ai_knowledge.py`, `test_ai_assistant.py`, `test_ai_guardrails.py`, `test_ai_live.py` | LLM gateway retries/schemas, hybrid vector retrieval, account isolation, injection defense, live Gemini verification |
+| `tests/test_auth_sessions.py`, `test_gmail_otp.py`, `test_v587_public_ready.py`, `test_proxy_and_hosts.py` | Argon2 auth, Gmail OTP & DNS MX checks, CSRF session binding, active session revocation, production host/proxy hardening |
+| `tests/test_background_grading.py`, `test_multiprocess.py`, `test_container_sandbox.py` | Async grading worker leases, multi-process SQLite concurrency locking, Docker `--network none` sandbox execution |
+| `tests/test_contributions.py` | Contributor authoring rules, 4-dataset auto-checks, four-eyes peer review, bilingual checks, self-exclusion |
+| `tests/test_i18n.py`, `test_design_system.py`, `test_ui_e2e.py` | 100% VI→EN catalog parity, CSS design-system invariants, real Chromium/Edge Playwright desktop & mobile UI workflows |
+
+---
+
+## Known Limitations & Threats to Validity
+
+1. **Unvalidated Reference Benchmark:** The 24 reference submissions in `test_v4_reference_set.py` were authored by the development team to verify rule-to-rubric consistency on known cases and do not constitute empirical psychometric calibration on real student cohorts (target MAE, AI stability, and 12-learner pilot metrics require live field data).
+2. **AI Provider Latency & Free-Tier Quotas:** Live Gemini calls were verified across `test_ai_live.py` (9 tests), whereas the OpenAI adapter and LLM grading commentary path have not yet been benchmarked against live external services. Measured Gemini round-trip latencies ranged up to ~26 seconds; under strict free-tier rate limits or timeouts, the assistant degrades gracefully to non-AI lookup and builds embeddings incrementally in the background.
+3. **Embedding Threshold Coupling:** The semantic similarity threshold `MIN_COSINE = 0.64` was calibrated across 18 evaluation queries using `gemini-embedding-2`; switching embedding models requires recalibrating this threshold.
+4. **Seed Content & Translation Provenance:** Seed JDs, learning resources (last automated link check: `2026-11-01`, tagged `seed-import`), `data/knowledge/huong_dan_career_adapt.md`, new item banks, self-assessment descriptions, and English translations were authored/imported by the engineering team and await formal SME content-editor approval. One seeded bank JD (`VIB`) uses client-side JavaScript rendering and remains pending manual verification. User-entered notes, custom JDs, historical AI summaries, and regional dataset literals (`Nam`, `Bac`, `Trung`, `Tay`) remain in their original language when switching to English; system emails have not yet been audited across both locales.
+5. **Exam Bank Breadth:** While the platform supports a full peer-reviewed contributor pipeline, each `skill × difficulty` cell currently holds 1 archetype across 4 dataset variants until additional SME-authored questions are approved. Contributed items lacking English translations fall back to Vietnamese in English mode (automated checks enforce field completeness and absence of untranslated Vietnamese text, while semantic equivalence is verified by human reviewers).
+6. **Guardrail Boundaries:** PII anonymization relies on regex patterns and the learner's own account email/name and may miss arbitrary identifiers typed inside free-text answers. Numeric fact verification checks percentages, scores, hours, and levels; responses containing valid tool outputs may still include unsupported interpretive prose. Browser telemetry captures tab switches, focus loss, copy, and paste events—it does not detect secondary phones/devices and should not be characterized as AI proctoring.
+7. **Sandbox & Single-Host Storage Limits:** Subprocess sandboxing (`process` mode) relies on Python audit hooks and OS-dependent resource limits rather than hardware virtualization; public deployments should use `CAREERADAPT_SANDBOX=docker` (verified via mocked command tests where local Docker is absent). Multi-worker execution (`CAREERADAPT_WORKERS`) coordinates over a single local SQLite file via locks and state reloads rather than supporting distributed multi-node hosts (which would require migrating to PostgreSQL). Foreign-key constraints exist within the 10 child tables of `careeradapt.sqlite3`, while cross-database `user_id` references into `accounts.sqlite3` and polymorphic `exam_responses`/`exam_events` rows are enforced in application code.
