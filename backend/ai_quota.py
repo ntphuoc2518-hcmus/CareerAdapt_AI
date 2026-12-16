@@ -31,7 +31,7 @@ STANDARD_TOKENS_PER_TURN = 2500  # fixed unit so estimated turns left decreases 
 TASK_LABELS = {
     "assistant_turn": "Trợ lý AI (lượt hỏi)", "assistant": "Trợ lý AI (trả lời)", "grading": "Nhận xét bài làm", "lesson_feedback": "Nhận xét bài học", "assistant_summary": "Tóm tắt hội thoại", "embedding": "Tạo vector tri thức", "lesson_content": "Soạn nội dung bài học",
     "jd_analysis_summary": "Phân tích JD", "exam_ai_regrade": "Chấm lại tiêu chí chữ", "roadmap_personalize": "Cá nhân hóa lộ trình",
-    "roadmap_check": "Theo dõi lộ trình", "resource_picks": "Gợi ý học liệu", "exam_question_draft": "Soạn đề thi", "exam_question_review": "Soát đề thi",
+    "roadmap_check": "Theo dõi lộ trình", "resource_picks": "Gợi ý học liệu", "exam_question_draft": "Soạn đề thi", "exam_question_review": "Soát đề thi", "en_translate": "Dịch sang tiếng Anh",
 }
 
 

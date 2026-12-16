@@ -15,6 +15,7 @@ from typing import Any, Optional
 
 from fastapi import HTTPException, status
 
+from backend import ai_insights, i18n
 from backend.clock import utcnow
 from backend.database import ARCHIVABLE_TABLES, ROADMAP_ARCHIVABLE_TABLES, dumps
 from backend.store import store
@@ -75,14 +76,35 @@ def career(career_code: str) -> Optional[dict]:
     return next((item for item in CAREERS if item["career_code"] == career_code), None)
 
 
+def _english_rule_jd_summary(jd: dict) -> str:
+    labels = {"SQL": "SQL", "DATA_QUALITY": "data quality", "PYTHON": "Python", "DATA_VIZ": "data visualisation", "WRITTEN_COMM": "written communication", "STATISTICS": "statistics"}
+    reqs = [item for item in (jd.get("requirements") or []) if float(item.get("weight", 0)) > 0]
+    required = [labels.get(item.get("skill_code"), item.get("skill_code", "")) for item in reqs if item.get("requirement_type", "REQUIRED") == "REQUIRED"]
+    preferred = [labels.get(item.get("skill_code"), item.get("skill_code", "")) for item in reqs if item.get("requirement_type") == "PREFERRED"]
+    parts = ["Data Analyst target role."]
+    if required:
+        parts.append(f"- Core requirements: {', '.join(required)}.")
+    if preferred:
+        parts.append(f"- Preferred: {', '.join(preferred)}.")
+    return "\n".join(parts)
+
+
 def public_run(run: Optional[dict]) -> Optional[dict]:
     if not run:
         return None
     payload = run["payload"]
+    jd = copy.deepcopy(payload.get("jd")) if payload.get("jd") else None
+    if i18n.is_english() and jd and ai_insights.has_vietnamese(jd.get("summary")):
+        tr = ai_insights.translate_vi_list([jd["summary"]], scope=str(run["user_id"]), subject=f"run-jd:{run['run_id']}:{jd.get('jd_id')}:{jd.get('jd_version')}", user_id=run["user_id"])
+        if tr:
+            jd["summary"] = tr[0]
+        else:
+            jd["summary"] = _english_rule_jd_summary(jd)
+            jd["summary_source"] = "RULE"
     return {
         "run_id": run["run_id"], "career_code": run["career_code"], "career_title": career(run["career_code"])["title"], "status": run["status"], "step": run["step"],
         "step_index": STEPS.index(run["step"]), "created_at": run["created_at"], "completed_at": run["completed_at"],
-        "skill_method": payload.get("skill_method"), "skills": payload.get("skills", []), "jd": payload.get("jd"),
+        "skill_method": payload.get("skill_method"), "skills": payload.get("skills", []), "jd": jd,
         "goal_change": bool(payload.get("goal_change")), "goal_changes": len(payload.get("goal_history", [])),
     }
 

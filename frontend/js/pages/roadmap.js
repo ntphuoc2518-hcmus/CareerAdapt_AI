@@ -55,7 +55,7 @@ function weekTile(week) {
     const [label, tone] = week.overdue_days ? [`Trễ ${week.overdue_days} ngày`, "bad"] : WEEK[week.state] || WEEK.NOT_STARTED;
     return `<a class="card jr-week ${week.state === "DONE" ? "is-done" : ""} ${week.overdue_days ? "is-late" : ""}" href="${BASE}/week/${week.week_number}">
         <div class="row-between"><span class="eyebrow-label">Tuần ${week.week_number}</span>${badge([label, tone])}</div>
-        <h3 ${week.theme ? "data-no-i18n" : ""}>${esc(weekTitle(week))}</h3>${week.goal ? `<span class="jr-ai-goal">${icon("sparkles")}<span data-no-i18n>${esc(week.goal)}</span></span>` : ""}<span class="sub small">${fmtDate(week.start_date)} – ${fmtDate(week.end_date)}</span>
+        <h3 ${week.theme ? "data-no-i18n" : ""}>${esc(weekTitle(week))}</h3>${week.goal ? `<span class="jr-ai-goal">${icon("sparkles")}<span>${esc(week.goal)}</span></span>` : ""}<span class="sub small">${fmtDate(week.start_date)} – ${fmtDate(week.end_date)}</span>
         <div class="jr-week-progress"><span class="meter"><span style="width:${week.percent}%"></span></span><span class="small"><strong>${week.lessons_done}/${week.lessons_total}</strong> bài · ${week.percent}%</span></div>
         <span class="jr-week-next">${week.next_lesson ? `${icon("route")}<span>Tiếp theo: ${esc(week.next_lesson.title)}</span>` : `${icon("check")}<span>Đã hoàn thành mọi bài của tuần</span>`}</span></a>`;
 }
@@ -190,7 +190,7 @@ function summaryPanel(data) {
         <div class="jr-sum-hero">
             <div class="jr-sum-ring" role="img" aria-label="${percent}%"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" class="jr-sum-track"/><circle cx="50" cy="50" r="42" class="jr-sum-bar" stroke-dasharray="${(length * percent) / 100} ${length}"/></svg><div><strong>${percent}%</strong><span>tiến độ</span></div></div>
             <div class="jr-sum-text"><strong>${data.lessons_done}/${data.lessons_total} bài đã đạt bài kiểm tra hoàn thành</strong>
-                <span class="sub small">Mục tiêu: <span data-no-i18n>${esc(data.target?.name || "")}</span></span>
+                <span class="sub small">Mục tiêu: <span${data.target?.source_type === "JD_USER" ? " data-no-i18n" : ""}>${esc(data.target?.name || "")}</span></span>
                 <span class="jr-sum-status is-${status[0]}">${icon(status[1])}<span>${status[2]}</span></span></div>
         </div>
         <div class="jr-sum-tiles">
@@ -415,7 +415,7 @@ async function weekPage(number) {
         ? [icon("sparkles"), esc(week.goal), true]
         : (week.objectives.length ? [icon("target"), esc(week.objectives.join(" · ")), false] : null);
     const switcher = (week.all_weeks || []).length
-        ? `<nav class="jr-week-pills" aria-label="Chuyển nhanh giữa các tuần">${week.previous_week ? `<a class="jr-wpill is-nav" href="${BASE}/week/${week.previous_week}" aria-label="Tuần ${week.previous_week}">←</a>` : ""}${(week.all_weeks || []).map(item => `<a class="jr-wpill ${item.week_number === week.week_number ? "is-current" : ""} ${item.state === "DONE" ? "is-done" : ""} ${item.overdue_days ? "is-late" : ""}" href="${BASE}/week/${item.week_number}" ${item.week_number === week.week_number ? 'aria-current="page"' : ""} title="Tuần ${item.week_number}">T${item.week_number}</a>`).join("")}${week.next_week ? `<a class="jr-wpill is-nav" href="${BASE}/week/${week.next_week}" aria-label="Tuần ${week.next_week}">→</a>` : ""}</nav>`
+        ? `<nav class="jr-week-pills" aria-label="Chuyển nhanh giữa các tuần">${week.previous_week ? `<a class="jr-wpill is-nav" href="${BASE}/week/${week.previous_week}" aria-label="Tuần ${week.previous_week}">←</a>` : ""}${(week.all_weeks || []).map(item => `<a class="jr-wpill ${item.week_number === week.week_number ? "is-current" : ""} ${item.state === "DONE" ? "is-done" : ""} ${item.overdue_days ? "is-late" : ""}" href="${BASE}/week/${item.week_number}" ${item.week_number === week.week_number ? 'aria-current="page"' : ""} title="Tuần ${item.week_number}">${window.i18n?.getLang() === "en" ? "W" : "T"}${item.week_number}</a>`).join("")}${week.next_week ? `<a class="jr-wpill is-nav" href="${BASE}/week/${week.next_week}" aria-label="Tuần ${week.next_week}">→</a>` : ""}</nav>`
         : "";
     setView(`<div class="stack jr-week-page">
         <div class="jr-week-topbar">${crumbs([["Lộ trình học tập", BASE], [`Tuần ${week.week_number}`]])}${switcher}</div>
@@ -442,7 +442,7 @@ async function weekPage(number) {
                     ${week.next_lesson ? `<a class="btn btn-light btn-sm jr-wh-cta" href="${BASE}/lesson/${esc(week.next_lesson.activity_id)}">${icon("play")}<span>${studiedSeconds > 0 ? "Tiếp tục học" : "Bắt đầu học"}</span></a>` : ""}
                 </div>
             </div>
-            ${goalLine ? `<div class="jr-wh-goal-strip">${goalLine[0]}<strong>Mục tiêu:</strong><span ${goalLine[2] ? "data-no-i18n" : ""}>${goalLine[1]}</span></div>` : ""}
+            ${goalLine ? `<div class="jr-wh-goal-strip">${goalLine[0]}<strong>Mục tiêu:</strong><span>${goalLine[1]}</span></div>` : ""}
         </section>
         ${week.topics.map((topic, index) => {
         const done = topic.lessons.filter(lesson => lesson.learning_state === "COMPLETED").length;

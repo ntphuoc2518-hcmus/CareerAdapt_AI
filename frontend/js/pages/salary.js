@@ -4,6 +4,7 @@
 import { api, esc, fmtDate, openModal, register, safeUrl, setView } from "../core.js";
 import { icon, tile } from "../icons.js";
 import { lightHero } from "../hero.js";
+import { translateText } from "../translate.js";
 
 let filters = { city: "", query: "", sort: "high", all: false };
 const FIRST_COMPANIES = 8; // 6.8.4: the rest open with one button
@@ -22,8 +23,8 @@ function marketCard(market) {
 /* 6.8.4: where the figures come from and what they do not say, in one dialog instead of three notes on the page. */
 function sourcesDialog(market, data) {
     const source = market?.source || {};
-    const marketLine = market ? `<li>${icon("growth")}<span><strong>Mặt bằng thị trường:</strong> <a href="${safeUrl(source.url)}" target="_blank" rel="noopener noreferrer" data-no-i18n>${esc(source.label)}</a>${source.sample_size ? ` · ${source.sample_size} người trả lời` : ""}${source.survey_period ? ` · khảo sát ${esc(source.survey_period)}` : ""}${source.checked_at ? ` · kiểm tra ${fmtDate(source.checked_at)}` : ""}</span></li>` : "";
-    const companyLines = data.sources.map(item => `<li>${icon("link")}<span><strong>Theo công ty:</strong> <a href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer" data-no-i18n>${esc(item.label)}</a> · kiểm tra ${fmtDate(item.checked_at)}</span></li>`).join("");
+    const marketLine = market ? `<li>${icon("growth")}<span><strong>Mặt bằng thị trường:</strong> <a href="${safeUrl(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.label)}</a>${source.sample_size ? ` · ${source.sample_size} người trả lời` : ""}${source.survey_period ? ` · khảo sát ${esc(source.survey_period)}` : ""}${source.checked_at ? ` · kiểm tra ${fmtDate(source.checked_at)}` : ""}</span></li>` : "";
+    const companyLines = data.sources.map(item => `<li>${icon("link")}<span><strong>Theo công ty:</strong> <a href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.label)}</a> · kiểm tra ${fmtDate(item.checked_at)}</span></li>`).join("");
     openModal(`<div class="modal-head"><h2>Nguồn và lưu ý</h2><button class="icon-btn" type="button" data-close-modal aria-label="Đóng">✕</button></div>
         <ul class="sal-sources">${marketLine}${companyLines}</ul>
         <p class="sal-note">${icon("info")}<span>${esc(data.scope_note)}</span></p>
@@ -37,18 +38,18 @@ function companyCard(company, scale) {
     const width = company.has_vnd ? Math.max(2, (100 * (company.salary_max - company.salary_min)) / scale) : 0;
     const open = company.postings.filter(posting => !posting.expired).length;
     return `<li><button type="button" class="sal-company" data-act="sal-open" data-id="${esc(company.company_id)}">
-        <span class="sal-company-main"><strong data-no-i18n>${esc(company.name)}</strong>
-            <span class="sal-company-meta"><span class="jr-chip">${icon("dashboard")}${company.postings.length} vị trí</span>${company.cities.map(city => `<span class="jr-chip" data-no-i18n>${esc(city)}</span>`).join("")}${open < company.postings.length ? `<span class="jr-chip">${company.postings.length - open} tin đã hết hạn</span>` : ""}</span></span>
-        <span class="sal-company-range"><b data-no-i18n>${esc(company.range_text)}</b>${company.has_vnd ? `<span class="sal-range" aria-hidden="true"><i style="left:${left}%;width:${width}%"></i></span>` : `<small class="sub">Lương ghi bằng USD, không quy đổi</small>`}</span>
+        <span class="sal-company-main"><strong>${esc(company.name)}</strong>
+            <span class="sal-company-meta"><span class="jr-chip">${icon("dashboard")}${company.postings.length} vị trí</span>${company.cities.map(city => `<span class="jr-chip">${esc(city)}</span>`).join("")}${open < company.postings.length ? `<span class="jr-chip">${company.postings.length - open} tin đã hết hạn</span>` : ""}</span></span>
+        <span class="sal-company-range"><b>${esc(company.range_text)}</b>${company.has_vnd ? `<span class="sal-range" aria-hidden="true"><i style="left:${left}%;width:${width}%"></i></span>` : `<small class="sub">Lương ghi bằng USD, không quy đổi</small>`}</span>
         <span class="sal-company-go">${icon("arrow")}</span></button></li>`;
 }
 
 function companyDetail(company, data) {
-    const posting = item => `<li class="sal-posting ${item.expired ? "is-expired" : ""}"><div class="sal-posting-main"><strong data-no-i18n>${esc(item.title)}</strong>
-            <span class="sal-company-meta">${item.city ? `<span class="jr-chip" data-no-i18n>${icon("dashboard")}${esc(item.city)}</span>` : ""}${item.experience ? `<span class="jr-chip">${icon("clock")}Kinh nghiệm: <span data-no-i18n>${esc(item.experience)}</span></span>` : ""}${item.deadline ? `<span class="jr-chip">${icon("calendar")}${item.expired ? "Đã hết hạn" : "Hạn ứng tuyển"} ${fmtDate(item.deadline)}</span>` : ""}</span>
-            <span class="sub small">${esc(item.source_kind)} · <span data-no-i18n>${esc(item.source_label)}</span> · kiểm tra ${fmtDate(item.checked_at)}</span></div>
-        <div class="sal-posting-side"><b data-no-i18n>${esc(item.salary_text)}</b><small>${esc(item.unit || data.unit)}</small><a class="btn btn-secondary btn-sm" href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer nofollow">${icon("link")}<span>Xem tin gốc</span></a></div></li>`;
-    openModal(`<div class="drawer-head"><div class="card-title">${tile("growth", "brand")}<div><h2 data-no-i18n>${esc(company.name)}</h2><p class="sub small">${company.postings.length} vị trí về dữ liệu · <span data-no-i18n>${esc(company.range_text)}</span></p></div></div>
+    const posting = item => `<li class="sal-posting ${item.expired ? "is-expired" : ""}"><div class="sal-posting-main"><strong>${esc(item.title)}</strong>
+            <span class="sal-company-meta">${item.city ? `<span class="jr-chip">${icon("dashboard")}${esc(item.city)}</span>` : ""}${item.experience ? `<span class="jr-chip">${icon("clock")}Kinh nghiệm: <span>${esc(item.experience)}</span></span>` : ""}${item.deadline ? `<span class="jr-chip">${icon("calendar")}${item.expired ? `Đã hết hạn ${fmtDate(item.deadline)}` : `Hạn ứng tuyển ${fmtDate(item.deadline)}`}</span>` : ""}</span>
+            <span class="sub small">${esc(item.source_kind)} · <span>${esc(item.source_label)}</span> · kiểm tra ${fmtDate(item.checked_at)}</span></div>
+        <div class="sal-posting-side"><b>${esc(item.salary_text)}</b><small>${esc(item.unit || data.unit)}</small><a class="btn btn-secondary btn-sm" href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer nofollow">${icon("link")}<span>Xem tin gốc</span></a></div></li>`;
+    openModal(`<div class="drawer-head"><div class="card-title">${tile("growth", "brand")}<div><h2>${esc(company.name)}</h2><p class="sub small">${company.postings.length} vị trí về dữ liệu · <span>${esc(company.range_text)}</span></p></div></div>
             <button class="icon-btn" type="button" data-close-modal aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
         <ul class="sal-postings">${company.postings.map(posting).join("")}</ul>
         <p class="sal-note">${icon("info")}<span>${esc(data.scope_note)}</span></p>
@@ -57,10 +58,11 @@ function companyDetail(company, data) {
 
 function listView(data) {
     const query = filters.query.trim().toLowerCase();
-    let shown = data.companies.filter(company => (!filters.city || company.cities.includes(filters.city)) && (!query || company.name.toLowerCase().includes(query) || company.postings.some(posting => posting.title.toLowerCase().includes(query))));
+    let shown = data.companies.filter(company => (!filters.city || company.cities.includes(filters.city)) && (!query || company.name.toLowerCase().includes(query) || translateText(company.name).toLowerCase().includes(query) || company.postings.some(posting => posting.title.toLowerCase().includes(query) || translateText(posting.title).toLowerCase().includes(query))));
     // Companies with VND figures are ordered by them; USD-only companies come last in every order but the name one.
     const usdLast = compare => (a, b) => (a.has_vnd === b.has_vnd ? compare(a, b) : a.has_vnd ? -1 : 1);
-    shown = [...shown].sort(filters.sort === "name" ? (a, b) => a.name.localeCompare(b.name, "vi") : filters.sort === "low" ? usdLast((a, b) => a.salary_min - b.salary_min) : usdLast((a, b) => b.salary_max - a.salary_max));
+    const locale = window.i18n?.getLang() === "en" ? "en" : "vi";
+    shown = [...shown].sort(filters.sort === "name" ? (a, b) => translateText(a.name).localeCompare(translateText(b.name), locale) : filters.sort === "low" ? usdLast((a, b) => a.salary_min - b.salary_min) : usdLast((a, b) => b.salary_max - a.salary_max));
     const scale = Math.max(...data.companies.filter(company => company.has_vnd).map(company => company.salary_max), 1);
     if (!shown.length) return `<p class="sub">Không có công ty phù hợp với bộ lọc.</p>`;
     // A search or a city filter shows every match; otherwise the first companies, and a button for the rest.
@@ -90,7 +92,7 @@ export async function renderSalary() {
     setView(`<div class="stack">${hero}
         ${marketCard(market)}
         <section class="card sal-list"><div class="sal-section-head">${tile("dashboard", "brand", "tile-sm")}<div><h2>Theo công ty</h2></div><button type="button" class="btn btn-ghost btn-sm sal-sources-btn" data-act="sal-sources">${icon("info")}<span>Nguồn và lưu ý</span></button></div>
-            <div class="sal-tools"><div class="pb-chips" role="group" aria-label="Nơi làm việc">${cities.map(([value, label]) => `<button type="button" class="pb-chip" data-act="sal-city" data-city="${esc(value)}" aria-pressed="${value === filters.city}"><span ${value ? "data-no-i18n" : ""}>${esc(label)}</span></button>`).join("")}</div>
+            <div class="sal-tools"><div class="pb-chips" role="group" aria-label="Nơi làm việc">${cities.map(([value, label]) => `<button type="button" class="pb-chip" data-act="sal-city" data-city="${esc(value)}" aria-pressed="${value === filters.city}"><span>${esc(label)}</span></button>`).join("")}</div>
                 <input class="input sal-search" type="search" placeholder="Tìm công ty hoặc vị trí" aria-label="Tìm công ty hoặc vị trí" value="${esc(filters.query)}" data-sal-search>
                 <select class="select sal-sort" aria-label="Sắp xếp" data-sal-sort><option value="high" ${filters.sort === "high" ? "selected" : ""}>Lương cao nhất</option><option value="low" ${filters.sort === "low" ? "selected" : ""}>Lương khởi điểm thấp nhất</option><option value="name" ${filters.sort === "name" ? "selected" : ""}>Tên công ty</option></select></div>
             <div id="sal-list">${listView(data)}</div></section></div>`);

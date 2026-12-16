@@ -17,6 +17,10 @@ def google(monkeypatch):
     """Google configured, with the network step replaced: the test decides which verified email comes back."""
     monkeypatch.setenv("GOOGLE_CLIENT_ID", "client-123.apps.googleusercontent.com")
     monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "test-secret")
+    monkeypatch.delenv("FACEBOOK_APP_ID", raising=False)
+    monkeypatch.delenv("FACEBOOK_APP_SECRET", raising=False)
+    monkeypatch.delenv("FACEBOOK_CLIENT_ID", raising=False)
+    monkeypatch.delenv("FACEBOOK_CLIENT_SECRET", raising=False)
     result = {"email": f"g-{uuid.uuid4().hex[:8]}@example.test", "name": "Lê Google"}
     seen = {}
 
@@ -40,15 +44,19 @@ def finish(client, state, code="auth-code"):
 def test_off_until_configured(monkeypatch):
     monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
     monkeypatch.delenv("GOOGLE_CLIENT_SECRET", raising=False)
+    monkeypatch.delenv("FACEBOOK_APP_ID", raising=False)
+    monkeypatch.delenv("FACEBOOK_APP_SECRET", raising=False)
+    monkeypatch.delenv("FACEBOOK_CLIENT_ID", raising=False)
+    monkeypatch.delenv("FACEBOOK_CLIENT_SECRET", raising=False)
     client = TestClient(app)
-    assert client.get("/api/v1/auth/providers").json() == {"google": False}
+    assert client.get("/api/v1/auth/providers").json() == {"google": False, "facebook": False}
     response, _ = start(client)
     assert response.status_code == 303 and response.headers["location"] == "/login#google=unavailable"
 
 
 def test_start_sends_the_browser_to_google_with_pkce_and_a_bound_state(google):
     client = TestClient(app)
-    assert client.get("/api/v1/auth/providers").json() == {"google": True}
+    assert client.get("/api/v1/auth/providers").json() == {"google": True, "facebook": False}
     response, query = start(client)
     assert response.headers["location"].startswith(google_auth.AUTHORIZE_URL)
     assert query["client_id"] == ["client-123.apps.googleusercontent.com"] and query["code_challenge_method"] == ["S256"]

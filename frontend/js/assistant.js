@@ -3,6 +3,7 @@ import { aiAvatar, icon } from "./icons.js";
 import { botBody, botHead } from "./bot.js";
 import { quotaChip, quotaDetail } from "./ai-quota.js";
 import { api, confirmDialog, emptyView, esc, fmtDateTime, getLang, safeUrl, toast } from "./core.js";
+import { translateText } from "./translate.js";
 
 const state = { status: null, conversationId: null, messages: [], conversations: [], view: "chat", page: "other", busy: false, open: false, hidden: true, image: null, listening: false };
 // Each suggested task gets the small icon and tint of the mock-up; the label always comes from the server.
@@ -96,14 +97,14 @@ const cardView = card => `<div class="chat-card"><div class="chat-card-title">${
 
 function citationsView(items) {
     if (!items?.length) return "";
-    return `<details class="chat-sources"><summary>Nguồn (${items.length})</summary>${items.map(item => `<div class="chat-source"><strong>${esc(item.source_id)}. ${item.url ? `<a href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.heading)}</a>` : esc(item.heading)}</strong><span class="sub small">Phiên bản ${esc(item.version)}</span>${item.excerpt ? `<p class="small">${esc(item.excerpt)}</p>` : ""}</div>`).join("")}</details>`;
+    return `<details class="chat-sources"><summary>Nguồn (${items.length})</summary>${items.map(item => `<div class="chat-source"><strong>${esc(item.source_id)}. ${item.url ? `<a href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.heading)}</a>` : `<span>${esc(item.heading)}</span>`}</strong><span class="sub small">Phiên bản ${esc(item.version)}</span>${item.excerpt ? `<p class="small">${esc(item.excerpt)}</p>` : ""}</div>`).join("")}</details>`;
 }
 
 function messageView(message) {
     if (message.role === "user") {
         // A picture shown here exists only in this browser tab; the server keeps no copy, only that one was attached.
         const picture = message.imageUrl ? `<img class="chat-image" src="${esc(message.imageUrl)}" alt="Ảnh đính kèm">` : message.attachment === "image" ? '<span class="chat-attachment-note">📎 Ảnh đính kèm</span>' : "";
-        return `<div class="chat-row chat-user" data-no-i18n><div class="chat-bubble">${picture}${esc(message.content).replace(/\n/g, "<br>")}</div></div>`;
+        return `<div class="chat-row chat-user"${message.task ? "" : " data-no-i18n"}><div class="chat-bubble">${picture}${esc(message.content).replace(/\n/g, "<br>")}</div></div>`;
     }
     const tags = [message.mode === "RULE" ? "Tra cứu, chưa qua AI" : "", GROUNDING[message.grounding] || ""].filter(Boolean);
     return `<div class="chat-row chat-ai">${aiAvatar("sm")}<div class="chat-bubble">${richText(message.content)}${(message.cards || []).map(cardView).join("")}${citationsView(message.citations)}${tags.length ? `<div class="chat-tags">${tags.map(tag => `<span class="badge badge-muted">${esc(tag)}</span>`).join("")}</div>` : ""}</div></div>`;
@@ -476,7 +477,7 @@ export function initAssistant() {
     });
     const post = () => {
         if (state.listening) recognition?.stop();
-        const text = input.value.trim() || (state.image ? "Hãy giải thích nội dung trong ảnh này giúp mình." : "");
+        const text = input.value.trim() || (state.image ? translateText("Hãy giải thích nội dung trong ảnh này giúp mình.") : "");
         if (!text || state.busy) return;
         input.value = "";
         send(text);

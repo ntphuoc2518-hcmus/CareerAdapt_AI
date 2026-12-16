@@ -26,6 +26,9 @@ if str(BASE_DIR) not in sys.path:
 
 from backend import config, i18n, observability
 observability.setup_logging()
+from backend.mailer import prewarm_mail
+if "pytest" not in sys.modules:
+    prewarm_mail()
 from backend.config import APP_NAME, APP_VERSION
 from backend.accounts import get_session
 from backend.auth import resolve_user, session_cookie_name, legacy_demo_auth_enabled

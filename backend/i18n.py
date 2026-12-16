@@ -15,7 +15,14 @@ from typing import Any, Callable
 CATALOG_PATH = Path(__file__).resolve().parents[1] / "data" / "i18n" / "sensitive_en.json"
 SUPPORTED = ("vi", "en")
 # Reviews and test reports hold no learner data that this could match by accident, and nothing edits them.
-TRANSLATED_PATHS = ("/api/v1/career-process/exam", "/api/v1/tests", "/micro-tests", "/api/v1/micro-tests")
+TRANSLATED_PATHS = (
+    "/api/v1/career-process/exam",
+    "/api/v1/tests",
+    "/micro-tests",
+    "/api/v1/micro-tests",
+    "/api/v1/me/final-assessment",
+    "/me/final-assessment",
+)
 _language: ContextVar[str] = ContextVar("language", default="vi")
 _base: dict[str, str] | None = None
 _catalog: dict[str, str] | None = None

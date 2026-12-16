@@ -33,6 +33,7 @@
 
     function draw() {
         document.documentElement.lang = lang();
+        document.title = `${t("title")} · CareerAdapt AI`;
         if (failure) {
             root.innerHTML = `<h1>${esc(t("title"))}</h1><p>${esc(t(failure))}</p>`;
             return;

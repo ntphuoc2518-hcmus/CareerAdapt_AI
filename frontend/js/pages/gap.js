@@ -67,7 +67,7 @@ function readinessCard(gap) {
         </ul>
         <div class="gap-goal-info"><span class="sub small">Mục tiêu</span><strong>${esc(target.name || "")}</strong>
             <span class="sub small">${esc(SOURCE_TYPES[target.source_type] || "")}${target.jd_version ? ` · phiên bản ${esc(target.jd_version)}` : ""}</span>
-            ${extra.length ? `<span class="sub small">Yêu cầu chưa có bài đo: ${esc(extra.join(", "))}</span>` : ""}
+            ${extra.length ? `<span class="sub small"><span>Yêu cầu chưa có bài đo:</span> ${extra.map(item => `<span>${esc(item)}</span>`).join("; ")}</span>` : ""}
             <a class="small" href="#/plan/da/overview">Xem JD</a></div>
         <div class="gap-report"><div><strong>Báo cáo năng lực</strong><span class="sub small">Kết quả, khoảng cách và lộ trình trên một trang để in hoặc lưu PDF.</span></div><a class="btn btn-secondary btn-sm" href="#/report">${icon("file")}<span>Mở báo cáo</span></a></div></section>`;
 }

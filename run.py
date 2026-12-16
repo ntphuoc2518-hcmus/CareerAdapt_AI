@@ -4,12 +4,17 @@ Starts the FastAPI Backend and launches the interactive Frontend in the default 
 Author: Principal Software Architect & Senior AI Engineer
 Subject: Computational Thinking (Tư Duy Tính Toán - HCMUS)
 """
-import sys
+import json
 import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
 import time
 import webbrowser
-import threading
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 # Ensure UTF-8 output on Windows terminal
@@ -32,7 +37,74 @@ HOST = os.getenv("HOST", "127.0.0.1").strip() or "127.0.0.1"
 PORT = int(os.getenv("PORT", "8000"))
 # Listening on every interface is still reached locally through 127.0.0.1.
 LOCAL_HOST = "127.0.0.1" if HOST in {"0.0.0.0", "::"} else HOST
-BASE_URL = f"http://{LOCAL_HOST}:{PORT}"
+_PUB = urlsplit(config.PUBLIC_URL) if config.PUBLIC_URL else None
+BASE_URL = config.PUBLIC_URL if (_PUB and _PUB.scheme == "http" and _PUB.hostname in {"localhost", "127.0.0.1"} and (_PUB.port or 80) == PORT) else f"http://{LOCAL_HOST}:{PORT}"
+
+
+def _can_bind(host: str, port: int) -> bool:
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as sock:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            sock.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
+def _is_careeradapt_running(base_url: str) -> bool:
+    try:
+        with urlopen(f"{base_url}/health", timeout=1.5) as response:
+            if response.status != 200:
+                return False
+            data = json.loads(response.read().decode("utf-8"))
+            return isinstance(data, dict) and data.get("service") == "CareerAdapt AI Backend"
+    except (OSError, URLError, ValueError):
+        return False
+
+
+def _listening_pids(port: int) -> list[int]:
+    pids: set[int] = set()
+    self_pid = os.getpid()
+    if os.name == "nt":
+        proc = subprocess.run(["netstat", "-ano", "-p", "tcp"], capture_output=True, text=True, check=False)
+        for line in proc.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[0].upper() == "TCP" and parts[1].endswith(f":{port}") and (parts[3].upper() == "LISTENING" or parts[2].endswith(":0")):
+                if parts[-1].isdigit() and int(parts[-1]) != self_pid:
+                    pids.add(int(parts[-1]))
+    else:
+        proc = subprocess.run(["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"], capture_output=True, text=True, check=False)
+        for line in proc.stdout.splitlines():
+            line = line.strip()
+            if line.isdigit() and int(line) != self_pid:
+                pids.add(int(line))
+    return sorted(pids)
+
+
+def ensure_port_available(host: str, local_host: str, port: int, base_url: str) -> bool:
+    if _can_bind(host, port):
+        return True
+    if _is_careeradapt_running(base_url):
+        pids = _listening_pids(port)
+        if pids:
+            print(f"\n[INFO] Phát hiện tiến trình CareerAdapt AI cũ đang giữ cổng {port} (PID {', '.join(map(str, pids))}); đang dừng phiên cũ để khởi động lại...")
+            for pid in pids:
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=5, check=False)
+                else:
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+            for _ in range(25):
+                if _can_bind(host, port):
+                    return True
+                time.sleep(0.2)
+    print(f"\n[ERROR] Cổng {port} trên {host} ({local_host}:{port}) đang được một ứng dụng khác sử dụng.")
+    print(f"        Hãy đóng tiến trình đang giữ cổng {port} hoặc chạy với biến môi trường PORT khác (ví dụ PORT=8001).\n")
+    return False
 
 
 def open_browser_delayed():
@@ -66,6 +138,9 @@ def main():
     print(f"       - Tài liệu API:     {BASE_URL}/docs")
     print(f"       - Kiểm tra máy chủ: {BASE_URL}/health")
     print("=" * 80)
+
+    if not ensure_port_available(HOST, LOCAL_HOST, PORT, BASE_URL):
+        sys.exit(1)
 
     # Launch browser in a background thread (CAREERADAPT_OPEN_BROWSER=false skips it, e.g. on a server).
     if os.getenv("CAREERADAPT_OPEN_BROWSER", "true").strip().lower() not in {"0", "false", "no"}:

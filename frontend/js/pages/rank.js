@@ -2,6 +2,7 @@
  *  how the levels are defined and what a result rests on. Every figure comes from /career-process/insights. */
 import { api, app, emptyView, esc, fmtDate, openModal, register, safeUrl, setView, skillName, toast, withBusy } from "../core.js";
 import { icon, skillIcon, tile } from "../icons.js";
+import { translateText } from "../translate.js";
 
 export const levelOf = (levels, level) => levels.scale.find(item => item.level === Number(level)) || { name: "", stage: "" };
 
@@ -21,7 +22,7 @@ export function openLevelGuide(levels) {
 
 export function basisCard(basis) {
     const rows = basis.map(item => `<li><strong>${esc(item.title)}</strong><span>${esc(item.detail)}</span>${item.links.length
-        ? `<span class="basis-links">${item.links.map(link => `<a href="${esc(safeUrl(link.url))}" target="_blank" rel="noopener noreferrer" data-no-i18n>${esc(link.label)}</a>`).join("")}</span>` : ""}</li>`).join("");
+        ? `<span class="basis-links">${item.links.map(link => `<a href="${esc(safeUrl(link.url))}" target="_blank" rel="noopener noreferrer">${esc(link.label)}</a>`).join("")}</span>` : ""}</li>`).join("");
     return `<details class="card basis"><summary>${tile("shield", "brand", "tile-sm")}<span><strong>Kết quả này dựa trên gì</strong><span class="sub small">Nguồn của khung kỹ năng, mức JD, điểm số và học liệu</span></span>${icon("arrow")}</summary><ul class="basis-list">${rows}</ul></details>`;
 }
 
@@ -165,7 +166,7 @@ function shareText(ranking, levels) {
     const me = ranking.me;
     const level = levelOf(levels, me.overall_level);
     const place = ranking.top_percent ? `, thuộc Top ${ranking.top_percent}%` : "";
-    return `Mình vừa đo năng lực Data Analyst trên CareerAdapt AI: ${level.name} (mức ${me.overall_level}/3)${place}. Bạn thử đo năng lực của mình tại ${window.location.origin}/gioi-thieu`;
+    return translateText(`Mình vừa đo năng lực Data Analyst trên CareerAdapt AI: ${level.name} (mức ${me.overall_level}/3)${place}. Bạn thử đo năng lực của mình tại ${window.location.origin}/gioi-thieu`);
 }
 
 export async function renderRank() {

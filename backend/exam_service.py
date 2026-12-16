@@ -19,9 +19,8 @@ from typing import Optional
 
 from fastapi import HTTPException, status
 
-from backend import career_process, grading_queue
+from backend import ai_insights, career_process, grading_queue, i18n
 from backend.ai_service.assessment_provider import is_enabled as ai_is_enabled
-from backend import ai_insights
 from backend.ai_regrade import make_regrader
 from backend.ai_service.llm_grader import grade_submission_orchestrator
 from backend.api.submissions import _after_grading, _store_answers
@@ -512,9 +511,31 @@ def review(user_id: uuid.UUID) -> dict:
             "ai_comment": _ai_view(record, question["question_id"]),
         })
     ai = record.get("ai_result") or {}
+    used = ai.get("status") == "COMPLETED"
+    overall = ai.get("feedback") if used else None
+    if i18n.is_english():
+        texts = ([overall] if ai_insights.has_vietnamese(overall) else []) + [
+            v["ai_comment"]["reason"] for v in views if v.get("ai_comment") and ai_insights.has_vietnamese(v["ai_comment"].get("reason"))
+        ]
+        if texts:
+            tr = ai_insights.translate_vi_list(texts, scope=str(user_id), subject=f"exam-ai:{attempt['submission_id']}", user_id=user_id)
+            if tr:
+                mapping = dict(zip(texts, tr))
+                if overall in mapping:
+                    overall = mapping[overall]
+                for v in views:
+                    if v.get("ai_comment") and v["ai_comment"].get("reason") in mapping:
+                        v["ai_comment"] = {**v["ai_comment"], "reason": mapping[v["ai_comment"]["reason"]]}
+            else:
+                if ai_insights.has_vietnamese(overall):
+                    overall = None
+                    used = False
+                for v in views:
+                    if v.get("ai_comment") and ai_insights.has_vietnamese(v["ai_comment"].get("reason")):
+                        v["ai_comment"] = None
     return {
         "submission_id": attempt["submission_id"], "submitted_at": attempt["submitted_at"], "auto_submitted": bool(attempt["auto_submitted"]), "violations": attempt["violations"],
         "integrity": integrity_summary(attempt["attempt_id"], attempt["violations"]),
         "score": record["final_score"], "max_score": 100, "pass_threshold": PASS_THRESHOLD, "passed": record["passed"], "critical_violations": [item["label"] for item in scoring["critical_violations"]],
-        "questions": views, "conclusion": _conclusion(record, questions, {}), "ai": {"enabled": ai_is_enabled(), "used": ai.get("status") == "COMPLETED", "overall": ai.get("feedback") if ai.get("status") == "COMPLETED" else None, "flag": record.get("ai_flag")},
+        "questions": views, "conclusion": _conclusion(record, questions, {}), "ai": {"enabled": ai_is_enabled(), "used": used, "overall": overall, "flag": record.get("ai_flag")},
     }

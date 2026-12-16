@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 VI = re.compile("[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]", re.IGNORECASE)
 # Sent to the model, used as search vocabulary, or read only by developers.
 BACKEND_SKIP = {"assessment_provider.py", "security.py", "knowledge.py", "tool_registry.py", "mailer.py", "sql_sandbox_worker.py", "main.py"}
-SKIP_NAMES = {"SYSTEM_PROMPT", "SUMMARY_PROMPT", "INSTRUCTIONS", "SYSTEM_INSTRUCTIONS", "JD_SUMMARY_INSTRUCTIONS", "ASSISTANT_NAME"}
+SKIP_NAMES = {"SYSTEM_PROMPT", "SYSTEM_PROMPT_EN", "SUMMARY_PROMPT", "SUMMARY_PROMPT_EN", "ADVISORS_EN", "INSTRUCTIONS", "INSTRUCTIONS_EN", "TASK_LABELS_EN", "SYSTEM_INSTRUCTIONS", "JD_SUMMARY_INSTRUCTIONS", "ASSISTANT_NAME", "KEYWORD_TOOLS", "GROUND_RULES_VI", "TRANSLATE_SYSTEM", "_VI_RE"}
 JS_SKIP = {"i18n.js", "login.js", "password.js", "boot.js", "translate.js"}
 # Field names in the catalogs that hold prose. Codes and search terms stay out.
-DATA_FILES = ("skills_v1.json", "practice_items_v1.json", "job_profiles_v1.json", "jd_library_v4.json", "learning_resources_v4.json", "activities_v1.json", "tasks_v1.json", "skill_level_options_v5.json", "assessment_blueprints_v4.json", "assessment_rubrics_v1.json")
+DATA_FILES = ("skills_v1.json", "practice_items_v1.json", "job_profiles_v1.json", "jd_library_v4.json", "learning_resources_v4.json", "activities_v1.json", "tasks_v1.json", "skill_level_options_v5.json", "assessment_blueprints_v4.json", "assessment_rubrics_v1.json", "salary_companies_v1.json", "salary_reference_v1.json", "skill_mapping_v4.json", "supplementary_topics_v1.json")
 SENSITIVE_FILES = ("question_bank_v1.json", "exam_items_v5.json")
 DATA_SKIP_KEYS = {"terms", "patterns", "labels", "expected_sql", "allowed_sql", "pattern", "forbid", "any", "all", "note"}
 

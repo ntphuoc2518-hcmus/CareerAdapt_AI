@@ -6,6 +6,7 @@ challenge is discarded/marked bounced and the endpoint reports that the Gmail ac
 """
 from __future__ import annotations
 
+import os
 import re
 import secrets
 import sqlite3
@@ -18,7 +19,7 @@ from backend.accounts import _connect, _digest
 OTP_DIGITS = 6
 OTP_TTL_SECONDS = 5 * 60
 OTP_MAX_ATTEMPTS = 5
-OTP_RESEND_COOLDOWN_SECONDS = 15
+OTP_RESEND_COOLDOWN_SECONDS = 8
 OTP_RATE_WINDOW_SECONDS = 15 * 60
 OTP_MAX_REQUESTS_PER_IP = 12
 BOUNCE_CACHE_SECONDS = 24 * 60 * 60
@@ -94,6 +95,7 @@ def begin_otp_request(ip: str) -> bool:
     now = int(time.time())
     cutoff = now - OTP_RATE_WINDOW_SECONDS
     key = _digest(f"gmail_otp_ip:{ip or 'unknown'}")
+    limit = 60 if (ip in ("127.0.0.1", "::1", "localhost") and os.getenv("CAREERADAPT_ENV", "development").lower() != "production") else OTP_MAX_REQUESTS_PER_IP
     with closing(_connect()) as conn:
         conn.execute("BEGIN IMMEDIATE")
         conn.execute("DELETE FROM gmail_otp_requests WHERE created_at <= ?", (cutoff,))
@@ -101,7 +103,7 @@ def begin_otp_request(ip: str) -> bool:
             "SELECT COUNT(*) AS c FROM gmail_otp_requests WHERE key_hash = ? AND created_at > ?",
             (key, cutoff),
         ).fetchone()["c"]
-        if count >= OTP_MAX_REQUESTS_PER_IP:
+        if count >= limit:
             conn.commit()
             return False
         conn.execute("INSERT INTO gmail_otp_requests(key_hash, created_at) VALUES (?, ?)", (key, now))

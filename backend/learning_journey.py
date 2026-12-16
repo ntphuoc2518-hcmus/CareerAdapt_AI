@@ -11,6 +11,7 @@ COMPLETED means the lesson completion check was passed; marking a lesson as stud
 """
 from __future__ import annotations
 
+import copy
 import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -18,6 +19,7 @@ from typing import Optional
 
 from fastapi import HTTPException, status
 
+from backend import ai_insights, i18n
 from backend.catalog import get_resource, is_usable
 from backend.clock import utcnow
 from backend.learning_cycle_service import MAX_CYCLE_DAYS, MIN_CYCLE_DAYS, run_scan
@@ -553,6 +555,54 @@ def mark_resource(user_id: uuid.UUID, activity_id: str, resource_id: str, done: 
     return resource_marks(user_id, activity_id)
 
 
+def _localize_roadmap_en(user_id: uuid.UUID, roadmap_version: Any, ai_plan: Optional[dict], weeks: list[dict]) -> Optional[dict]:
+    plan_copy = copy.deepcopy(ai_plan) if ai_plan else None
+    if not i18n.is_english():
+        return plan_copy
+    texts: list[str] = []
+    if plan_copy and ai_insights.has_vietnamese(plan_copy.get("summary")):
+        texts.append(plan_copy["summary"])
+    for week in weeks:
+        if ai_insights.has_vietnamese(week.get("theme")):
+            texts.append(week["theme"])
+        if ai_insights.has_vietnamese(week.get("goal")):
+            texts.append(week["goal"])
+        for topic in week.get("topics") or []:
+            for lesson in topic.get("lessons") or []:
+                if ai_insights.has_vietnamese(lesson.get("ai_reason")):
+                    texts.append(lesson["ai_reason"])
+    if not texts:
+        return plan_copy
+    translated = ai_insights.translate_vi_list(texts, scope=str(user_id), subject=f"roadmap:{roadmap_version}", user_id=user_id)
+    if translated is not None:
+        mapping = dict(zip(texts, translated))
+        if plan_copy and ai_insights.has_vietnamese(plan_copy.get("summary")):
+            plan_copy["summary"] = mapping.get(plan_copy["summary"], plan_copy["summary"])
+        for week in weeks:
+            if week.get("theme") in mapping:
+                week["theme"] = mapping[week["theme"]]
+            if week.get("goal") in mapping:
+                week["goal"] = mapping[week["goal"]]
+            for topic in week.get("topics") or []:
+                for lesson in topic.get("lessons") or []:
+                    if lesson.get("ai_reason") in mapping:
+                        lesson["ai_reason"] = mapping[lesson["ai_reason"]]
+        return plan_copy
+    if plan_copy and ai_insights.has_vietnamese(plan_copy.get("summary")):
+        plan_copy["summary"] = ""
+    for week in weeks:
+        if ai_insights.has_vietnamese(week.get("theme")):
+            week["theme"] = None
+        if ai_insights.has_vietnamese(week.get("goal")):
+            objectives = week.get("objectives") or []
+            week["goal"] = objectives[0] if objectives else None
+        for topic in week.get("topics") or []:
+            for lesson in topic.get("lessons") or []:
+                if ai_insights.has_vietnamese(lesson.get("ai_reason")):
+                    lesson["ai_reason"] = None
+    return plan_copy
+
+
 def journey(user_id: uuid.UUID) -> Optional[dict]:
     """Roadmap overview: when it ends, progress, lessons waiting for a check, the next lesson and the weeks."""
     roadmap = store.roadmaps.get(user_id) or {}
@@ -565,6 +615,7 @@ def journey(user_id: uuid.UUID) -> Optional[dict]:
     preferences = get_preferences(user_id)
     today = local_today(preferences)
     weeks = [_week(week, states, today) for week in schedule.get("scheduled_weeks", [])]
+    ai_plan_view = _localize_roadmap_en(user_id, roadmap.get("roadmap_version"), schedule.get("ai_plan"), weeks)
     late = [week for week in weeks if week["overdue_days"]]
     total = len(states)
     done = sum(1 for item in states.values() if item["learning_state"] == "COMPLETED")
@@ -586,7 +637,7 @@ def journey(user_id: uuid.UUID) -> Optional[dict]:
         "waiting_checks": len(waiting), "due_reviews": sum(item["review_state"] == "DUE" for item in states.values()),
         "pending_completion_checks": sum(1 for item in states.values() if item["learning_state"] in ("PENDING_CHECK", "NEEDS_REVIEW")),
         "next_lesson": following, "weeks": weeks, "current_session": session_view(current_session(user_id)),
-        "planned_by": schedule.get("planned_by", "RULES"), "ai_plan": schedule.get("ai_plan"),
+        "planned_by": schedule.get("planned_by", "RULES"), "ai_plan": ai_plan_view,
         "unscheduled": schedule.get("unscheduled_activities", []), "meets_deadline": schedule.get("meets_deadline"),
         "carried_lessons": [{"activity_id": activity_id, "title": (store.get_activity(activity_id) or {}).get("title", activity_id), "target_skill": (store.get_activity(activity_id) or {}).get("target_skill"),
                              "learning_state": states.get(activity_id, {}).get("learning_state"), "review_state": states.get(activity_id, {}).get("review_state"), "review_due_at": states.get(activity_id, {}).get("review_due_at")}
@@ -656,10 +707,14 @@ def lesson_detail(user_id: uuid.UUID, activity_id: str) -> dict:
     checks = lesson_checks(user_id, activity_id)
     reviews = _review_tests(user_id).get(activity_id, [])
     prerequisites = [{"activity_id": item, "title": (store.get_activity(item) or {}).get("title", item), "learning_state": (states.get(item) or {}).get("learning_state")} for item in activity.get("prerequisites", [])]
+    plan_view = dict(planned)
+    if i18n.is_english() and ai_insights.has_vietnamese(plan_view.get("ai_reason")):
+        tr = ai_insights.translate_vi_list([plan_view["ai_reason"]], scope=str(user_id), subject=f"lesson-reason:{roadmap.get('roadmap_version')}:{activity_id}", user_id=user_id)
+        plan_view["ai_reason"] = tr[0] if tr else None
     return {
         "activity": {key: activity.get(key) for key in ("activity_id", "title", "target_skill", "target_level", "estimated_hours", "learning_objectives", "learning_outcome")},
         "skill_name": (store.get_skill(activity.get("target_skill")) or {}).get("skill_name"),
-        "plan": planned, "weeks": weeks, "prerequisites": prerequisites, "carried_over": bool(planned.get("carried_over")),
+        "plan": plan_view, "weeks": weeks, "prerequisites": prerequisites, "carried_over": bool(planned.get("carried_over")),
         "previous_lesson": order[position - 1] if position else None, "next_lesson": order[position + 1] if position + 1 < len(order) else None,
         "state": state, "resources": _resources(activity), "practice": practice.exercises_for(user_id, activity_id),
         "sessions": session_history(user_id, activity_id), "current_session": session_view(current_session(user_id)),

@@ -83,85 +83,44 @@ def test_mailer_detects_smtp_recipient_refused_and_gmail_bounce(monkeypatch):
     assert ok2 is False and reason2 == "NOT_FOUND"
 
 
-def test_existing_learner_signs_in_with_gmail_otp_and_code_is_single_use(monkeypatch):
-    email = _unique_gmail("existing")
-    account = accounts.create_account(email, "Học Viên Gmail", "Strong-Pass-123!", verified=False)
-    sent = {}
-
-    def fake_send(recipient, code, expires_minutes=5, language="vi", **_kwargs):
-        sent["email"] = recipient
-        sent["code"] = code
-        return True, "OK"
-
-    monkeypatch.setattr(auth_routes, "send_gmail_otp", fake_send)
-    client, headers = _client_with_csrf()
-
-    res = client.post("/api/v1/auth/gmail/send-code", json={"email": email}, headers=headers)
-    assert res.status_code == 200
-    body = res.json()
-    assert body["ok"] is True and body["is_new_account"] is False
-    assert sent["email"] == email and len(sent["code"]) == 6
-
-    # Wrong code fails.
-    bad = client.post("/api/v1/auth/gmail/verify-code", json={"email": email, "code": "000000" if sent["code"] != "000000" else "999999"}, headers=headers)
-    assert bad.status_code == 400 and bad.json()["error"]["code"] == "GMAIL_OTP_INVALID"
-
-    # Correct code signs in and marks email verified.
-    ok = client.post("/api/v1/auth/gmail/verify-code", json={"email": email, "code": sent["code"]}, headers=headers)
-    assert ok.status_code == 200
-    assert ok.json()["user"]["id"] == account["id"]
-    assert "careeradapt_session=" in ok.headers.get("set-cookie", "")
-    assert accounts.account_for_external_sign_in(email)["email_verified_at"] is not None
-
-    # Reusing the same code fails.
-    client2, headers2 = _client_with_csrf()
-    reuse = client2.post("/api/v1/auth/gmail/verify-code", json={"email": email, "code": sent["code"]}, headers=headers2)
-    assert reuse.status_code == 400 and reuse.json()["error"]["code"] == "GMAIL_OTP_INVALID"
-
-
-def test_new_gmail_learner_must_accept_terms_and_gets_verified_account(monkeypatch):
-    email = _unique_gmail("newuser")
-    sent = {}
-    monkeypatch.setattr(auth_routes, "send_gmail_otp", lambda r, c, *a, **kw: (sent.update(code=c) or True, "OK"))
-    client, headers = _client_with_csrf()
-
-    res = client.post("/api/v1/auth/gmail/send-code", json={"email": email}, headers=headers)
-    assert res.status_code == 200 and res.json()["is_new_account"] is True
-
-    # Missing terms returns 422 WITHOUT burning the valid OTP.
-    no_terms = client.post("/api/v1/auth/gmail/verify-code", json={"email": email, "code": sent["code"], "accept_terms": False}, headers=headers)
-    assert no_terms.status_code == 422 and no_terms.json()["error"]["code"] == "TERMS_REQUIRED"
-
-    # Accepting terms with the same OTP succeeds and creates a verified student account.
-    ok = client.post(
-        "/api/v1/auth/gmail/verify-code",
-        json={"email": email, "code": sent["code"], "full_name": "Nguyễn Gmail", "accept_terms": True},
-        headers=headers,
-    )
-    assert ok.status_code == 200
-    created = accounts.account_for_external_sign_in(email)
-    assert created is not None and created["role"] == "student" and created["full_name"] == "Nguyễn Gmail"
-    assert created["email_verified_at"] is not None
-    assert accounts.get_account_profile(created["id"])["terms_version"] == config.TERMS_VERSION
-
-
-def test_admin_cannot_use_gmail_otp_and_brute_force_locks_code(monkeypatch):
+def test_admin_or_registered_gmail_blocked_on_register_and_brute_force_locks_code(monkeypatch):
     admin_email = _unique_gmail("admin")
     accounts.create_account(admin_email, "Quản Trị", "Strong-Pass-123!", role="admin")
     client, headers = _client_with_csrf()
-    res = client.post("/api/v1/auth/gmail/send-code", json={"email": admin_email}, headers=headers)
-    assert res.status_code == 403 and res.json()["error"]["code"] == "GMAIL_ADMIN_FORBIDDEN"
+    res = client.post("/api/v1/auth/gmail/send-code", json={"email": admin_email, "purpose": "register"}, headers=headers)
+    assert res.status_code == 409 and res.json()["error"]["code"] == "EMAIL_ALREADY_REGISTERED"
 
     learner_email = _unique_gmail("brute")
-    accounts.create_account(learner_email, "Học Viên", "Strong-Pass-123!", verified=True)
     sent = {}
     monkeypatch.setattr(auth_routes, "send_gmail_otp", lambda r, c, *a, **kw: (sent.update(code=c) or True, "OK"))
-    assert client.post("/api/v1/auth/gmail/send-code", json={"email": learner_email}, headers=headers).status_code == 200
+    assert client.post("/api/v1/auth/gmail/send-code", json={"email": learner_email, "purpose": "register"}, headers=headers).status_code == 200
     wrong = "000000" if sent["code"] != "000000" else "999999"
-    for attempt in range(gmail_otp.OTP_MAX_ATTEMPTS - 1):
-        r = client.post("/api/v1/auth/gmail/verify-code", json={"email": learner_email, "code": wrong}, headers=headers)
-        assert r.status_code == 400
-    locked = client.post("/api/v1/auth/gmail/verify-code", json={"email": learner_email, "code": wrong}, headers=headers)
+    for _ in range(gmail_otp.OTP_MAX_ATTEMPTS - 1):
+        r = client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Học Viên",
+                "email": learner_email,
+                "password": "Strong-Pass-123!",
+                "confirm_password": "Strong-Pass-123!",
+                "accept_terms": True,
+                "gmail_code": wrong,
+            },
+            headers=headers,
+        )
+        assert r.status_code == 400 and r.json()["error"]["code"] == "GMAIL_OTP_INVALID"
+    locked = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Học Viên",
+            "email": learner_email,
+            "password": "Strong-Pass-123!",
+            "confirm_password": "Strong-Pass-123!",
+            "accept_terms": True,
+            "gmail_code": wrong,
+        },
+        headers=headers,
+    )
     assert locked.status_code == 429 and locked.json()["error"]["code"] == "GMAIL_OTP_TOO_MANY_ATTEMPTS"
 
 
@@ -239,8 +198,15 @@ def test_async_bounce_marks_status_and_blocks_verify():
     assert gmail_otp.resend_wait_seconds(email) == 0
 
     verify = client.post(
-        "/api/v1/auth/gmail/verify-code",
-        json={"email": email, "code": code, "full_name": "Test", "accept_terms": True},
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Test User",
+            "email": email,
+            "password": "Strong-Pass-123!",
+            "confirm_password": "Strong-Pass-123!",
+            "accept_terms": True,
+            "gmail_code": code,
+        },
         headers=headers,
     )
     assert verify.status_code == 400 and verify.json()["error"]["code"] == "GMAIL_NOT_FOUND"
@@ -465,12 +431,46 @@ def test_username_policy_enforces_common_web_rules_and_availability():
     assert clash.status_code == 409 and clash.json()["error"]["code"] == "USERNAME_TAKEN"
 
 
-def test_login_page_exposes_gmail_otp_form():
-    client = TestClient(app)
+def test_login_page_removes_gmail_otp_login_and_keeps_register_and_forgot_otp():
+    client, headers = _client_with_csrf()
     html = client.get("/login").text
-    assert 'id="open-gmail-login"' in html
-    assert 'id="gmail-form"' in html
-    assert 'id="gmail-code"' in html
+    assert 'id="open-gmail-login"' not in html
+    assert 'id="open-gmail-register"' not in html
+    assert 'id="gmail-form"' not in html
+    assert 'data-google' in html and 'data-facebook' in html
     assert 'id="register-send-code"' in html
     assert 'id="register-otp-grid"' in html
     assert 'id="forgot-otp-grid"' in html
+    assert client.post("/api/v1/auth/gmail/verify-code", json={"email": "a@gmail.com", "code": "123456"}, headers=headers).status_code == 404
+
+
+def test_cooldown_returns_is_new_account_in_details(monkeypatch):
+    email = _unique_gmail("cooldown")
+    monkeypatch.setattr(auth_routes, "send_gmail_otp", lambda *a, **kw: (True, "OK"))
+    client, headers = _client_with_csrf()
+
+    first = client.post("/api/v1/auth/gmail/send-code", json={"email": email}, headers=headers)
+    assert first.status_code == 200 and first.json()["is_new_account"] is True
+
+    second = client.post("/api/v1/auth/gmail/send-code", json={"email": email}, headers=headers)
+    assert second.status_code == 429
+    err = second.json()["error"]
+    assert err["code"] == "GMAIL_OTP_COOLDOWN"
+    assert err["details"]["wait_seconds"] > 0
+    assert err["details"]["is_new_account"] is True
+
+
+def test_resolve_ipv4_first_prefers_af_inet(monkeypatch):
+    import socket
+
+    fake_infos = [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2404:6800:4008:c01::6d", 465, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("74.125.203.108", 465)),
+    ]
+    monkeypatch.setattr(mailer.socket, "getaddrinfo", lambda *a, **kw: fake_infos)
+    ordered = mailer._resolve_ipv4_first("smtp.gmail.com", 465)
+    assert ordered == [
+        (socket.AF_INET, ("74.125.203.108", 465)),
+        (socket.AF_INET6, ("2404:6800:4008:c01::6d", 465, 0, 0)),
+    ]
+

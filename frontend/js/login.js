@@ -3,7 +3,6 @@
     const forms = {
         login: document.getElementById("login-form"),
         register: document.getElementById("register-form"),
-        gmail: document.getElementById("gmail-form"),
         forgot: document.getElementById("forgot-form"),
         reset: document.getElementById("reset-form")
     };
@@ -12,7 +11,6 @@
     const HEADINGS = {
         login: ["login.titleLogin", "login.subtitleLogin"],
         register: ["login.titleRegister", "login.subtitleRegister"],
-        gmail: ["login.titleGmail", ""],
         forgot: ["login.titleForgot", "login.subtitleForgot"],
         reset: ["login.titleReset", "login.subtitleReset"]
     };
@@ -78,7 +76,7 @@
             credentials: "same-origin",
             cache: "no-store",
             headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-            body: JSON.stringify({ ...payload, ...(["register", "password/forgot", "password/forgot/send-code", "email/resend", "gmail/send-code", "gmail/verify-code"].includes(endpoint) ? { preferred_language: i18n.getLang() } : {}) })
+            body: JSON.stringify({ ...payload, ...(["register", "password/forgot", "password/forgot/send-code", "email/resend", "gmail/send-code"].includes(endpoint) ? { preferred_language: i18n.getLang() } : {}) })
         });
         const data = await response.json().catch(() => ({}));
         if (response.status === 403) csrfToken = "";
@@ -118,61 +116,7 @@
     });
     document.querySelectorAll("[data-back-to-login]").forEach(button => button.addEventListener("click", () => switchMode("login")));
 
-    // --- Gmail OTP sign-in ------------------------------------------------
-    const gmailStepEmail = document.getElementById("gmail-step-email");
-    const gmailStepCode = document.getElementById("gmail-step-code");
-    const gmailEmailInput = document.getElementById("gmail-email");
-    const gmailCodeInput = document.getElementById("gmail-code");
-    const gmailOtpBoxes = Array.from(document.querySelectorAll("#gmail-otp-grid .otp-box"));
-    const gmailPillEmail = document.querySelector('[data-gmail-pill="email"]');
-    const gmailPillCode = document.querySelector('[data-gmail-pill="code"]');
-    const gmailNameInput = document.getElementById("gmail-name");
-    const gmailTermsInput = document.getElementById("gmail-terms");
-    const gmailNewFields = document.getElementById("gmail-new-fields");
-    const gmailTargetLabel = document.getElementById("gmail-target-email");
-    const gmailSendBtn = document.getElementById("gmail-send-btn");
-    const gmailVerifyBtn = document.getElementById("gmail-verify-btn");
-    const gmailResendBtn = document.getElementById("gmail-resend");
-    const gmailCountdownEl = document.getElementById("gmail-countdown");
-    let gmailStep = "email";
-    let gmailTarget = "";
-    let gmailIsNew = false;
-    let gmailTimer = 0;
-    let gmailWaitLeft = 0;
-
-    function stopGmailCountdown() {
-        if (gmailTimer) { clearInterval(gmailTimer); gmailTimer = 0; }
-        gmailWaitLeft = 0;
-        if (gmailResendBtn) gmailResendBtn.disabled = false;
-        if (gmailCountdownEl) gmailCountdownEl.textContent = "";
-    }
-
-    function startGmailCountdown(seconds) {
-        stopGmailCountdown();
-        gmailWaitLeft = Math.max(0, Number(seconds) || 0);
-        if (!gmailWaitLeft) return;
-        const render = () => {
-            if (gmailWaitLeft <= 0) return stopGmailCountdown();
-            gmailResendBtn.disabled = true;
-            gmailCountdownEl.textContent = `(${gmailWaitLeft}s)`;
-        };
-        render();
-        gmailTimer = setInterval(() => {
-            gmailWaitLeft -= 1;
-            render();
-        }, 1000);
-    }
-
-    function syncOtpValue(allowAutoSubmit = false) {
-        const code = gmailOtpBoxes.map(b => b.value).join("");
-        gmailCodeInput.value = code;
-        gmailOtpBoxes.forEach(b => b.classList.toggle("is-filled", Boolean(b.value)));
-        if (allowAutoSubmit && code.length === 6 && gmailStep === "code" && !gmailIsNew && !gmailVerifyBtn.disabled) {
-            forms.gmail.requestSubmit();
-        }
-        return code;
-    }
-
+    // --- Mailbox bounce polling & resend button animation (register & forgot-password OTP) ---
     let bouncePollTimers = [];
     function cancelBouncePolls() {
         bouncePollTimers.forEach(t => clearTimeout(t));
@@ -181,7 +125,7 @@
 
     function watchDeliveryStatus(email, onBounce) {
         cancelBouncePolls();
-        [2200, 4600].forEach(delay => {
+        [1200, 2600, 4600].forEach(delay => {
             bouncePollTimers.push(setTimeout(async () => {
                 try {
                     const res = await fetch(`/api/v1/auth/gmail/delivery-status?email=${encodeURIComponent(email)}`, {
@@ -200,88 +144,6 @@
         });
     }
 
-    function clearOtpBoxes() {
-        gmailOtpBoxes.forEach(b => { b.value = ""; b.classList.remove("is-filled"); });
-        gmailCodeInput.value = "";
-    }
-
-    function setGmailStep(step) {
-        gmailStep = step;
-        gmailStepEmail.hidden = step !== "email";
-        gmailStepCode.hidden = step !== "code";
-        gmailPillEmail?.classList.toggle("is-active", step === "email");
-        gmailPillEmail?.classList.toggle("is-done", step === "code");
-        gmailPillCode?.classList.toggle("is-active", step === "code");
-        if (step === "email") {
-            cancelBouncePolls();
-            stopGmailCountdown();
-            clearOtpBoxes();
-            gmailEmailInput.focus();
-        } else {
-            gmailTargetLabel.textContent = gmailTarget;
-            gmailNewFields.hidden = !gmailIsNew;
-            (gmailOtpBoxes[0] || gmailCodeInput).focus();
-        }
-    }
-
-    function openGmailMode(prefillEmail = "", prefillName = "") {
-        gmailTarget = "";
-        gmailIsNew = false;
-        if (prefillEmail) gmailEmailInput.value = prefillEmail.trim();
-        if (prefillName && gmailNameInput) gmailNameInput.value = prefillName.trim();
-        if (gmailTermsInput) gmailTermsInput.checked = false;
-        setGmailStep("email");
-        switchMode("gmail");
-    }
-
-    document.getElementById("open-gmail-login")?.addEventListener("click", () => {
-        const typed = document.getElementById("login-email").value.trim();
-        openGmailMode(typed.includes("@") ? typed : "");
-    });
-    document.getElementById("open-gmail-register")?.addEventListener("click", () => {
-        openGmailMode(document.getElementById("register-email").value, document.getElementById("register-name").value);
-    });
-    document.getElementById("gmail-change-email")?.addEventListener("click", () => {
-        showMessage(null);
-        setGmailStep("email");
-    });
-    gmailOtpBoxes.forEach((box, idx) => {
-        box.addEventListener("input", () => {
-            const digits = box.value.replace(/\D/g, "");
-            if (digits.length > 1) {
-                digits.slice(0, gmailOtpBoxes.length - idx).split("").forEach((ch, off) => {
-                    gmailOtpBoxes[idx + off].value = ch;
-                });
-                const next = Math.min(gmailOtpBoxes.length - 1, idx + digits.length);
-                gmailOtpBoxes[next].focus();
-            } else {
-                box.value = digits.slice(0, 1);
-                if (box.value && idx < gmailOtpBoxes.length - 1) gmailOtpBoxes[idx + 1].focus();
-            }
-            syncOtpValue(true);
-        });
-        box.addEventListener("keydown", event => {
-            if (event.key === "Backspace" && !box.value && idx > 0) {
-                gmailOtpBoxes[idx - 1].value = "";
-                gmailOtpBoxes[idx - 1].focus();
-                syncOtpValue(false);
-            } else if (event.key === "ArrowLeft" && idx > 0) {
-                event.preventDefault();
-                gmailOtpBoxes[idx - 1].focus();
-            } else if (event.key === "ArrowRight" && idx < gmailOtpBoxes.length - 1) {
-                event.preventDefault();
-                gmailOtpBoxes[idx + 1].focus();
-            }
-        });
-        box.addEventListener("paste", event => {
-            const pasted = (event.clipboardData || window.clipboardData)?.getData("text")?.replace(/\D/g, "") || "";
-            if (!pasted) return;
-            event.preventDefault();
-            pasted.slice(0, gmailOtpBoxes.length).split("").forEach((ch, i) => { gmailOtpBoxes[i].value = ch; });
-            gmailOtpBoxes[Math.min(gmailOtpBoxes.length - 1, pasted.length)].focus();
-            syncOtpValue(true);
-        });
-    });
     function flashResendState(button, state) {
         if (!button) return;
         button.classList.toggle("is-sending", state === "sending");
@@ -297,92 +159,6 @@
             button.textContent = i18n.t(button.dataset.i18n || "login.gmailResend");
         }
     }
-
-    gmailResendBtn?.addEventListener("click", () => {
-        if (!gmailTarget || gmailResendBtn.disabled) return;
-        gmailResendBtn.disabled = true;
-        flashResendState(gmailResendBtn, "sending");
-        clearOtpBoxes();
-        post("gmail/send-code", { email: gmailTarget })
-            .then(result => {
-                if (!result.ok) {
-                    flashResendState(gmailResendBtn, "idle");
-                    showServerError(result.data);
-                    const wait = result.data?.error?.details?.wait_seconds;
-                    if (wait) startGmailCountdown(wait);
-                    else gmailResendBtn.disabled = false;
-                    return;
-                }
-                flashResendState(gmailResendBtn, "resent");
-                showMessage("login.gmailCodeResent", { email: gmailTarget });
-                startGmailCountdown(result.data.resend_cooldown_seconds || 15);
-                watchDeliveryStatus(gmailTarget, data => {
-                    setGmailStep("email");
-                    showServerError(data);
-                });
-                (gmailOtpBoxes[0] || gmailCodeInput)?.focus();
-            })
-            .catch(() => {
-                flashResendState(gmailResendBtn, "idle");
-                showMessage("login.network", null, true);
-                gmailResendBtn.disabled = false;
-            });
-    });
-
-    forms.gmail?.addEventListener("submit", event => {
-        event.preventDefault();
-        if (gmailStep === "email") {
-            const email = gmailEmailInput.value.trim().toLowerCase();
-            if (!/^[^\s@]+@(gmail|googlemail)\.com$/.test(email)) {
-                return showMessage("error.INVALID_GMAIL", null, true);
-            }
-            withBusy(forms.gmail, async () => {
-                const result = await post("gmail/send-code", { email });
-                if (!result.ok) {
-                    const wait = result.data?.error?.details?.wait_seconds;
-                    if (result.data?.error?.code === "GMAIL_OTP_COOLDOWN" && wait) {
-                        gmailTarget = email;
-                        setGmailStep("code");
-                        startGmailCountdown(wait);
-                        showMessage("login.gmailCodeSent", { email });
-                        return;
-                    }
-                    showServerError(result.data);
-                    if (wait) startGmailCountdown(wait);
-                    return;
-                }
-                gmailTarget = result.data.email || email;
-                gmailIsNew = Boolean(result.data.is_new_account);
-                setGmailStep("code");
-                startGmailCountdown(result.data.resend_cooldown_seconds || 15);
-                showMessage("login.gmailCodeSent", { email: gmailTarget });
-                watchDeliveryStatus(gmailTarget, data => {
-                    setGmailStep("email");
-                    showServerError(data);
-                });
-            }, gmailSendBtn);
-            return;
-        }
-        const code = gmailCodeInput.value.replace(/\D/g, "");
-        if (!/^\d{6}$/.test(code)) {
-            return showMessage("error.GMAIL_OTP_INVALID", null, true);
-        }
-        if (gmailIsNew && !gmailTermsInput.checked) {
-            return showMessage("login.termsRequired", null, true);
-        }
-        withBusy(forms.gmail, async () => {
-            const result = await post("gmail/verify-code", {
-                email: gmailTarget,
-                code,
-                full_name: gmailIsNew ? gmailNameInput.value.trim() : undefined,
-                accept_terms: gmailIsNew ? gmailTermsInput.checked : false
-            });
-            if (!result.ok) return showServerError(result.data);
-            const saved = result.data?.user?.preferred_language;
-            if (saved && !i18n.hasStoredChoice()) i18n.setLang(saved, { silent: true });
-            window.location.replace("/app" + returnHash());
-        }, gmailVerifyBtn);
-    });
 
     // --- Checklists -------------------------------------------------------
     [["register", "register-password", "register-confirm", "register-checklist"],
@@ -1072,25 +848,51 @@
             .finally(() => setTimeout(() => { button.disabled = false; }, 30000));
     });
 
-    // --- Sign in with Google (5.92): buttons only when the server has it configured. ---
+    // --- Sign in with Google (5.92) & Facebook: buttons and provider status. ---
+    let facebookEnabled = null;
     fetch("/api/v1/auth/providers", { credentials: "same-origin", cache: "no-store" })
         .then(response => (response.ok ? response.json() : {}))
-        .then(providers => { if (providers.google) document.querySelectorAll("[data-google]").forEach(element => { element.hidden = false; }); })
+        .then(providers => {
+            if (providers.google) document.querySelectorAll("[data-google]").forEach(element => { element.hidden = false; });
+            facebookEnabled = Boolean(providers.facebook);
+        })
         .catch(() => {});
-    // Making an account with Google needs the same agreement as the form.
+    // Making an account with Google/Facebook needs the same agreement as the form.
     document.querySelector("[data-google-register]")?.addEventListener("click", event => {
         if (!document.getElementById("register-terms").checked) {
             event.preventDefault();
             showMessage("login.termsRequired", null, true);
         }
     });
+    document.querySelectorAll("[data-facebook]").forEach(element => {
+        element.addEventListener("click", event => {
+            if (element.hasAttribute("data-facebook-register") && !document.getElementById("register-terms").checked) {
+                event.preventDefault();
+                showMessage("login.termsRequired", null, true);
+                return;
+            }
+            if (facebookEnabled === false) {
+                event.preventDefault();
+                showMessage("login.facebookUnavailable", null, true);
+            }
+        });
+    });
     const GOOGLE_MESSAGES = { no_account: "login.googleNoAccount", admin: "login.googleAdmin", terms: "login.termsRequired", cancelled: "login.googleCancelled", expired: "login.googleExpired", failed: "login.googleFailed", unavailable: "login.googleUnavailable" };
+    const FACEBOOK_MESSAGES = { no_account: "login.facebookNoAccount", no_email: "login.facebookNoEmail", admin: "login.facebookAdmin", terms: "login.termsRequired", cancelled: "login.facebookCancelled", expired: "login.facebookExpired", failed: "login.facebookFailed", unavailable: "login.facebookUnavailable" };
     function openGoogleResultFromHash() {
         const match = window.location.hash.match(/^#google=([a-z_]{1,20})$/);
         if (!match) return false;
         history.replaceState(null, "", window.location.pathname);
         switchMode(match[1] === "no_account" ? "register" : "login", { keepMessage: true });
         showMessage(GOOGLE_MESSAGES[match[1]] || "login.googleFailed", null, true);
+        return true;
+    }
+    function openFacebookResultFromHash() {
+        const match = window.location.hash.match(/^#facebook=([a-z_]{1,20})$/);
+        if (!match) return false;
+        history.replaceState(null, "", window.location.pathname);
+        switchMode(match[1] === "no_account" ? "register" : "login", { keepMessage: true });
+        showMessage(FACEBOOK_MESSAGES[match[1]] || "login.facebookFailed", null, true);
         return true;
     }
 
@@ -1112,8 +914,8 @@
         return true;
     }
 
-    window.addEventListener("hashchange", () => { openResetFromHash() || openVerifyFromHash(); });
-    if (!openResetFromHash() && !openVerifyFromHash() && !openGoogleResultFromHash()) renderHeading();
+    window.addEventListener("hashchange", () => { openResetFromHash() || openVerifyFromHash() || openGoogleResultFromHash() || openFacebookResultFromHash(); });
+    if (!openResetFromHash() && !openVerifyFromHash() && !openGoogleResultFromHash() && !openFacebookResultFromHash()) renderHeading();
 
     csrfReady.catch(error => showMessage(null, null, true, error.message));
 })();

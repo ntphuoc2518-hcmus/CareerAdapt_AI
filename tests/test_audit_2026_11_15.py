@@ -115,8 +115,10 @@ PUBLIC = {("GET", "/api/v1/auth/csrf"), ("GET", "/api/v1/auth/password-policy"),
           ("GET", "/health/ready"), ("GET", "/chinh-sach"),
           # 5.90: a shared skill profile is read without signing in (unknown or revoked links answer 404).
           ("GET", "/api/v1/public/profile/{token}"),
-          # 5.92: the sign-in page asks which outside sign-ins exist, and Google sign-in starts and returns signed out.
-          ("GET", "/api/v1/auth/providers"), ("GET", "/api/v1/auth/google/start"), ("GET", "/api/v1/auth/google/callback")}
+          # 5.92: the sign-in page asks which outside sign-ins exist, and Google/Facebook sign-in start and return signed out.
+          ("GET", "/api/v1/auth/providers"), ("GET", "/api/v1/auth/google/start"), ("GET", "/api/v1/auth/google/callback"),
+          ("GET", "/api/v1/auth/facebook/start"), ("GET", "/api/v1/auth/facebook/callback"),
+          ("GET", "/api/v1/auth/gmail/delivery-status")}
 
 
 def test_every_route_outside_the_public_list_needs_a_session():

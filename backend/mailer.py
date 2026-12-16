@@ -13,11 +13,15 @@ import imaplib
 import logging
 import os
 import smtplib
+import socket
 import ssl
 import sys
 import threading
 import time
 from email.message import EmailMessage
+from pathlib import Path
+
+from dotenv import dotenv_values
 
 logger = logging.getLogger("careeradapt.mail")
 
@@ -118,7 +122,7 @@ def send_password_reset_otp(recipient: str, name: str, code: str, expires_minute
     subject = RESET_OTP_SUBJECT[language].format(code=code)
     body = RESET_OTP_BODY[language].format(name=name, email=recipient, code=code, minutes=expires_minutes)
     html_body = RESET_OTP_HTML[language].format(name=html_lib.escape(name or recipient), code=code, minutes=expires_minutes)
-    host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
+    host = _mail_env("CAREERADAPT_SMTP_HOST")
     if not host:
         if _is_production():
             logger.error("Password reset OTP requested but SMTP is not configured; no email was sent.")
@@ -126,21 +130,24 @@ def send_password_reset_otp(recipient: str, name: str, code: str, expires_minute
         print(f"\n[DEV MAIL] To: {recipient}\n[DEV MAIL] Subject: {subject}\n{body}\n", flush=True)
         return True
 
-    user = os.getenv("CAREERADAPT_SMTP_USER", "").strip()
-    password = os.getenv("CAREERADAPT_SMTP_PASSWORD", "")
-    from_hdr = os.getenv("CAREERADAPT_MAIL_FROM", "") or user or "no-reply@gmail.com"
+    user = _mail_env("CAREERADAPT_SMTP_USER")
+    password = _mail_env("CAREERADAPT_SMTP_PASSWORD")
+    from_hdr = _mail_env("CAREERADAPT_MAIL_FROM") or user or "no-reply@gmail.com"
     domain = _sender_domain(from_hdr, user)
 
     message = EmailMessage()
     message["From"] = from_hdr
     message["To"] = recipient
     message["Subject"] = subject
+    if "@" in user:
+        message["Reply-To"] = user
+    message["Auto-Submitted"] = "auto-generated"
     message["Date"] = email_pkg.utils.formatdate(localtime=True)
     message["Message-ID"] = email_pkg.utils.make_msgid(domain=domain)
     message.set_content(body)
     message.add_alternative(html_body, subtype="html")
 
-    port = int(os.getenv("CAREERADAPT_SMTP_PORT", "587"))
+    port = int(_mail_env("CAREERADAPT_SMTP_PORT", "587") or "587")
     try:
         _send_with_pool_and_retry(message, host, port, user, password)
         return True
@@ -156,7 +163,7 @@ def send_email_verification(email: str, name: str, link: str, language: str = "v
 
 def _send(email: str, subject: str, body: str, kind: str) -> bool:
     """True when the message was handed to the mail server (or printed in development)."""
-    host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
+    host = _mail_env("CAREERADAPT_SMTP_HOST")
     if not host:
         if _is_production():
             logger.error("%s requested but SMTP is not configured; no email was sent.", kind)
@@ -164,17 +171,17 @@ def _send(email: str, subject: str, body: str, kind: str) -> bool:
         print(f"\n[DEV MAIL] To: {email}\n[DEV MAIL] Subject: {subject}\n{body}\n", flush=True)
         return True
 
+    user = _mail_env("CAREERADAPT_SMTP_USER")
     message = EmailMessage()
-    message["From"] = os.getenv("CAREERADAPT_MAIL_FROM", "no-reply@careeradapt.local")
+    message["From"] = _mail_env("CAREERADAPT_MAIL_FROM") or user or "no-reply@careeradapt.local"
     message["To"] = email
     message["Subject"] = subject
     message.set_content(body)
     try:
-        with smtplib.SMTP(host, int(os.getenv("CAREERADAPT_SMTP_PORT", "587")), timeout=10) as smtp:
+        with smtplib.SMTP(host, int(_mail_env("CAREERADAPT_SMTP_PORT", "587") or "587"), timeout=10) as smtp:
             smtp.starttls(context=ssl.create_default_context())
-            user = os.getenv("CAREERADAPT_SMTP_USER", "")
             if user:
-                smtp.login(user, os.getenv("CAREERADAPT_SMTP_PASSWORD", ""))
+                smtp.login(user, _mail_env("CAREERADAPT_SMTP_PASSWORD"))
             smtp.send_message(message)
         return True
     except (OSError, smtplib.SMTPException):
@@ -260,7 +267,9 @@ GMAIL_OTP_HTML = {
 _BOUNCE_MARKERS = ("550", "5.1.1", "address not found", "does not exist", "user unknown", "no such user", "không tồn tại")
 
 _ORIG_SMTP = smtplib.SMTP
-_POOL_IDLE_SECONDS = 90.0
+_REAL_SMTP = smtplib.SMTP
+_BASE_DIR = Path(__file__).resolve().parent.parent
+_POOL_IDLE_SECONDS = 45.0
 _SMTP_LOCK = threading.Lock()
 _smtp_conn: smtplib.SMTP | None = None
 _smtp_key: tuple | None = None
@@ -273,6 +282,55 @@ _imap_ts: float = 0.0
 
 _PREWARM_LOCK = threading.Lock()
 _last_prewarm_ts: float = 0.0
+
+
+def _mail_env(key: str, default: str = "") -> str:
+    value = os.getenv(key, "")
+    if value.strip():
+        return value if "PASSWORD" in key else value.strip()
+    if "pytest" in sys.modules or os.getenv("CAREERADAPT_SKIP_DOTENV") == "1":
+        return default
+    env_file = _BASE_DIR / ".env"
+    if not env_file.exists():
+        return default
+    raw = dotenv_values(env_file).get(key)
+    if raw is None:
+        return default
+    text = str(raw)
+    return (text if "PASSWORD" in key else text.strip()) or default
+
+
+def _resolve_ipv4_first(host: str, port: int) -> list[tuple[int, tuple]]:
+    """Prefer IPv4 over IPv6 so broken IPv6 routes never add 1.5-10s connect timeouts on Windows."""
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    ordered = sorted(infos, key=lambda info: 0 if info[0] == socket.AF_INET else (1 if info[0] == socket.AF_INET6 else 2))
+    return [(info[0], info[4]) for info in ordered]
+
+
+def _create_tcp_socket(host: str, port: int, timeout: float = 5.0) -> socket.socket:
+    last_exc: OSError | None = None
+    per_addr_timeout = min(timeout, 3.0)
+    for family, sockaddr in _resolve_ipv4_first(host, port):
+        sock = socket.socket(family, socket.SOCK_STREAM)
+        sock.settimeout(per_addr_timeout)
+        try:
+            sock.connect(sockaddr)
+            return sock
+        except OSError as exc:
+            last_exc = exc
+            try:
+                sock.close()
+            except OSError:
+                pass
+    if last_exc is not None:
+        raise last_exc
+    return socket.create_connection((host, port), timeout=timeout)
+
+
+class _IPv4IMAP4_SSL(imaplib.IMAP4_SSL):
+    def _create_socket(self, timeout):
+        raw = _create_tcp_socket(self.host, self.port, timeout or 5.0)
+        return self.ssl_context.wrap_socket(raw, server_hostname=self.host)
 
 
 def _sender_domain(from_header: str, smtp_user: str) -> str:
@@ -299,7 +357,48 @@ def _close_smtp_unlocked() -> None:
 
 
 def _open_smtp_unlocked(host: str, port: int, user: str, password: str) -> smtplib.SMTP:
-    conn = smtplib.SMTP(host, port, timeout=10)
+    if smtplib.SMTP is not _REAL_SMTP:
+        conn = smtplib.SMTP(host, port, timeout=10)
+        conn.starttls(context=ssl.create_default_context())
+        if user:
+            conn.login(user, password)
+        return conn
+
+    # Gmail port 465 implicit TLS over IPv4 completes handshake+login in ~0.8-1.5s without getfqdn() stall.
+    if port == 465 or host.lower() == "smtp.gmail.com":
+        raw_sock: socket.socket | None = None
+        try:
+            raw_sock = _create_tcp_socket(host, 465, timeout=5.0)
+            tls_sock = ssl.create_default_context().wrap_socket(raw_sock, server_hostname=host)
+            conn = smtplib.SMTP(local_hostname="localhost", timeout=8)
+            conn._host = host
+            conn.sock = tls_sock
+            conn.file = tls_sock.makefile("rb")
+            code, _ = conn.getreply()
+            if code != 220:
+                raise smtplib.SMTPConnectError(code, "Unexpected SMTP TLS greeting")
+            conn.ehlo()
+            if user:
+                conn.login(user, password)
+            return conn
+        except Exception:
+            if raw_sock is not None:
+                try:
+                    raw_sock.close()
+                except OSError:
+                    pass
+            if port == 465:
+                raise
+
+    raw_sock = _create_tcp_socket(host, port, timeout=5.0)
+    conn = smtplib.SMTP(local_hostname="localhost", timeout=8)
+    conn._host = host
+    conn.sock = raw_sock
+    conn.file = raw_sock.makefile("rb")
+    code, _ = conn.getreply()
+    if code != 220:
+        raise smtplib.SMTPConnectError(code, "Unexpected SMTP greeting")
+    conn.ehlo()
     conn.starttls(context=ssl.create_default_context())
     if user:
         conn.login(user, password)
@@ -312,7 +411,12 @@ def _get_or_open_smtp_unlocked(host: str, port: int, user: str, password: str) -
     now = time.monotonic()
     if _smtp_conn is not None and _smtp_key == key and (now - _smtp_ts) < _POOL_IDLE_SECONDS:
         try:
+            sock = getattr(_smtp_conn, "sock", None)
+            if sock is not None:
+                sock.settimeout(2.0)
             code, _ = _smtp_conn.noop()
+            if sock is not None:
+                sock.settimeout(8.0)
             if code == 250:
                 _smtp_ts = now
                 return _smtp_conn
@@ -384,7 +488,7 @@ def _get_or_open_imap_unlocked(user: str, password: str) -> imaplib.IMAP4_SSL:
         except Exception:
             pass
     _close_imap_unlocked()
-    conn = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=6)
+    conn = _IPv4IMAP4_SSL("imap.gmail.com", 993, timeout=6)
     conn.login(user, password)
     _imap_conn = conn
     _imap_key = key
@@ -393,29 +497,61 @@ def _get_or_open_imap_unlocked(user: str, password: str) -> imaplib.IMAP4_SSL:
 
 
 def prewarm_mail() -> None:
-    """Warm SMTP (and Gmail IMAP) connections in the background when the sign-in page loads."""
+    """Warm SMTP (and Gmail IMAP) connections in the background without blocking active OTP sends."""
     global _last_prewarm_ts
     if "pytest" in sys.modules or smtplib.SMTP is not _ORIG_SMTP:
         return
-    host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
-    user = os.getenv("CAREERADAPT_SMTP_USER", "").strip()
-    password = os.getenv("CAREERADAPT_SMTP_PASSWORD", "")
+    host = _mail_env("CAREERADAPT_SMTP_HOST")
+    user = _mail_env("CAREERADAPT_SMTP_USER")
+    password = _mail_env("CAREERADAPT_SMTP_PASSWORD")
     if not host or not user or not password:
         return
     now = time.monotonic()
     with _PREWARM_LOCK:
-        if (now - _last_prewarm_ts) < 45.0:
+        if (now - _last_prewarm_ts) < 35.0:
             return
         _last_prewarm_ts = now
 
     def _warm() -> None:
+        global _smtp_conn, _smtp_key, _smtp_ts, _imap_conn, _imap_key, _imap_ts
         try:
-            port = int(os.getenv("CAREERADAPT_SMTP_PORT", "587"))
+            port = int(_mail_env("CAREERADAPT_SMTP_PORT", "587") or "587")
+            key = (smtplib.SMTP, host, port, user, password)
+            need_smtp = False
             with _SMTP_LOCK:
-                _get_or_open_smtp_unlocked(host, port, user, password)
+                need_smtp = _smtp_conn is None or _smtp_key != key or (time.monotonic() - _smtp_ts) >= _POOL_IDLE_SECONDS
+            if need_smtp:
+                fresh = _open_smtp_unlocked(host, port, user, password)
+                with _SMTP_LOCK:
+                    if _smtp_conn is None or _smtp_key != key or (time.monotonic() - _smtp_ts) >= _POOL_IDLE_SECONDS:
+                        _close_smtp_unlocked()
+                        _smtp_conn = fresh
+                        _smtp_key = key
+                        _smtp_ts = time.monotonic()
+                    else:
+                        try:
+                            fresh.quit()
+                        except Exception:
+                            pass
             if host.lower() == "smtp.gmail.com" and os.getenv("CAREERADAPT_GMAIL_BOUNCE_CHECK", "true").lower() == "true":
+                ikey = (user, password)
+                need_imap = False
                 with _IMAP_LOCK:
-                    _get_or_open_imap_unlocked(user, password)
+                    need_imap = _imap_conn is None or _imap_key != ikey or (time.monotonic() - _imap_ts) >= _POOL_IDLE_SECONDS
+                if need_imap:
+                    fresh_imap = _IPv4IMAP4_SSL("imap.gmail.com", 993, timeout=6)
+                    fresh_imap.login(user, password)
+                    with _IMAP_LOCK:
+                        if _imap_conn is None or _imap_key != ikey or (time.monotonic() - _imap_ts) >= _POOL_IDLE_SECONDS:
+                            _close_imap_unlocked()
+                            _imap_conn = fresh_imap
+                            _imap_key = ikey
+                            _imap_ts = time.monotonic()
+                        else:
+                            try:
+                                fresh_imap.logout()
+                            except Exception:
+                                pass
         except Exception:
             logger.debug("Background mail prewarm skipped.", exc_info=True)
 
@@ -485,7 +621,7 @@ def _watch_bounce_async(
     user: str,
     password: str,
     sent_at: float,
-    delays: tuple[float, ...] = (1.6, 2.0),
+    delays: tuple[float, ...] = (0.9, 1.6, 2.5),
 ) -> None:
     def _worker() -> None:
         try:
@@ -519,7 +655,7 @@ def send_gmail_otp(
     subject = GMAIL_OTP_SUBJECT[language].format(code=code)
     body = GMAIL_OTP_BODY[language].format(code=code, minutes=expires_minutes)
     html_body = GMAIL_OTP_HTML[language].format(code=code, minutes=expires_minutes)
-    host = os.getenv("CAREERADAPT_SMTP_HOST", "").strip()
+    host = _mail_env("CAREERADAPT_SMTP_HOST")
     if not host:
         if _is_production():
             logger.error("Gmail OTP requested but SMTP is not configured; no email was sent.")
@@ -527,15 +663,18 @@ def send_gmail_otp(
         print(f"\n[DEV MAIL] To: {recipient}\n[DEV MAIL] Subject: {subject}\n{body}\n", flush=True)
         return True, "DEV_CONSOLE"
 
-    user = os.getenv("CAREERADAPT_SMTP_USER", "").strip()
-    password = os.getenv("CAREERADAPT_SMTP_PASSWORD", "")
-    from_hdr = os.getenv("CAREERADAPT_MAIL_FROM", "") or user or "no-reply@gmail.com"
+    user = _mail_env("CAREERADAPT_SMTP_USER")
+    password = _mail_env("CAREERADAPT_SMTP_PASSWORD")
+    from_hdr = _mail_env("CAREERADAPT_MAIL_FROM") or user or "no-reply@gmail.com"
     domain = _sender_domain(from_hdr, user)
 
     message = EmailMessage()
     message["From"] = from_hdr
     message["To"] = recipient
     message["Subject"] = subject
+    if "@" in user:
+        message["Reply-To"] = user
+    message["Auto-Submitted"] = "auto-generated"
     message["Date"] = email_pkg.utils.formatdate(localtime=True)
     message_id = email_pkg.utils.make_msgid(domain=domain)
     message["Message-ID"] = message_id
@@ -543,7 +682,7 @@ def send_gmail_otp(
     message.add_alternative(html_body, subtype="html")
 
     sent_at = time.time()
-    port = int(os.getenv("CAREERADAPT_SMTP_PORT", "587"))
+    port = int(_mail_env("CAREERADAPT_SMTP_PORT", "587") or "587")
     try:
         _send_with_pool_and_retry(message, host, port, user, password)
     except smtplib.SMTPRecipientsRefused:
@@ -569,15 +708,11 @@ def send_gmail_otp(
         sync_requested = (
             _check_gmail_bounce is not _ORIG_CHECK_BOUNCE
             or os.getenv("CAREERADAPT_GMAIL_BOUNCE_SYNC", "").lower() == "true"
-            or (verify_mailbox and "pytest" not in sys.modules)
         )
         if sync_requested:
             if _check_gmail_bounce(recipient, message_id, user, password, sent_at):
                 logger.warning("Gmail OTP bounced by mailer-daemon (non-existent address): %s", recipient)
                 return False, "NOT_FOUND"
-            # One extra trailing background check catches rare slow bounces (~3s) without holding up the UI.
-            if "pytest" not in sys.modules:
-                _watch_bounce_async(recipient, message_id, user, password, sent_at, delays=(1.6,))
         elif "pytest" not in sys.modules:
             _watch_bounce_async(recipient, message_id, user, password, sent_at)
     return True, "OK"

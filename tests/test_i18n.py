@@ -194,3 +194,165 @@ def test_pages_load_the_theme_before_anything_is_painted():
     for page in ("index.html", "login.html"):
         html = (ROOT / "frontend" / page).read_text(encoding="utf-8")
         assert html.index("/js/boot.js") < html.index("stylesheet")
+
+
+def test_final_assessment_paths_are_translated_in_english():
+    try:
+        i18n.set_language("en")
+        assert i18n.should_translate("/api/v1/me/final-assessment/start")
+        assert i18n.should_translate("/api/v1/me/final-assessment/abc/review")
+        i18n.set_language("vi")
+        assert not i18n.should_translate("/api/v1/me/final-assessment/start")
+        assert not i18n.should_translate("/api/v1/me/final-assessment/abc/review")
+    finally:
+        i18n.set_language(None)
+
+
+def test_ai_insights_uses_english_ground_rules_and_separate_cache(monkeypatch):
+    from backend import ai_insights
+
+    fake = use_fake(monkeypatch, [json.dumps({"ok": True}), json.dumps({"ok": True})])
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}
+    try:
+        i18n.set_language("en")
+        ai_insights.ask("Test system", {"hello": 1}, schema, task="test_task")
+        assert "concise English" in fake.requests[-1].system
+        ai_insights.keep("user-1", "TEST_KIND", "subj-1", "fp-1", {"summary": "English reply"})
+        assert ai_insights.stored("user-1", "TEST_KIND", "subj-1", "fp-1")["summary"] == "English reply"
+
+        i18n.set_language("vi")
+        ai_insights.ask("Test system", {"hello": 1}, schema, task="test_task")
+        assert "tiếng Việt có dấu" in fake.requests[-1].system
+        assert ai_insights.stored("user-1", "TEST_KIND", "subj-1", "fp-1") is None
+        ai_insights.keep("user-1", "TEST_KIND", "subj-1", "fp-1", {"summary": "Ban tieng Viet"})
+        assert ai_insights.stored("user-1", "TEST_KIND", "subj-1", "fp-1")["summary"] == "Ban tieng Viet"
+
+        i18n.set_language("en")
+        assert ai_insights.stored("user-1", "TEST_KIND", "subj-1", "fp-1")["summary"] == "English reply"
+    finally:
+        i18n.set_language(None)
+
+
+def test_public_pages_have_i18n_titles():
+    landing = (ROOT / "frontend" / "landing.html").read_text(encoding="utf-8")
+    legal = (ROOT / "frontend" / "legal.html").read_text(encoding="utf-8")
+    skill_profile = (ROOT / "frontend" / "skill-profile.html").read_text(encoding="utf-8")
+    i18n_js = (ROOT / "frontend" / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert 'data-i18n="landing.pageTitle"' in landing
+    assert 'data-i18n-alt="landing.logoAlt"' in landing
+    assert 'data-i18n="legal.pageTitle"' in legal
+    assert 'data-i18n="sp.pageTitle"' in skill_profile
+    for key in ("landing.pageTitle", "landing.logoAlt", "legal.pageTitle", "sp.pageTitle"):
+        assert i18n_js.count(f'"{key}":') == 2, key
+
+
+def test_stored_vietnamese_roadmap_and_jd_localize_in_english(monkeypatch):
+    from backend import ai_insights, career_process, learning_journey
+
+    complete_process(kind="wrong")
+    roadmap = store.roadmaps[STUDENT_ID]
+    week0 = roadmap["schedule"]["scheduled_weeks"][0]
+    week0["theme"] = "Nền tảng SQL"
+    week0["goal"] = "Truy vấn doanh thu theo tháng."
+    week0["activities"][0]["ai_reason"] = "Bài này cần cho kỹ năng SQL."
+    roadmap["schedule"]["planned_by"] = "AI"
+    roadmap["schedule"]["ai_plan"] = {"status": "ACCEPTED", "summary": "Lộ trình học Data Analyst trong 8 tuần.", "note": "AI sắp xếp."}
+
+    run = career_process.active_run(STUDENT_ID)
+    run["payload"]["jd"]["summary"] = "Vị trí chuyên viên phân tích dữ liệu tại VIB."
+    career_process.save_run(run)
+
+    fake = use_fake(monkeypatch, [json.dumps({"items": ["SQL foundations", "Query monthly revenue.", "Needed for SQL skills."]})])
+    try:
+        i18n.set_language("en")
+        tr = ai_insights.translate_vi_list(
+            ["Nền tảng SQL", "Truy vấn doanh thu theo tháng.", "Bài này cần cho kỹ năng SQL."],
+            scope=str(STUDENT_ID),
+            subject="unit-test",
+            user_id=STUDENT_ID,
+            allow_fake=True,
+        )
+        assert tr == ["SQL foundations", "Query monthly revenue.", "Needed for SQL skills."]
+        assert len(fake.requests) == 1
+        # Second call hits SQLite cache rather than calling provider again
+        tr2 = ai_insights.translate_vi_list(
+            ["Nền tảng SQL", "Truy vấn doanh thu theo tháng.", "Bài này cần cho kỹ năng SQL."],
+            scope=str(STUDENT_ID),
+            subject="unit-test",
+            user_id=STUDENT_ID,
+            allow_fake=True,
+        )
+        assert tr2 == tr and len(fake.requests) == 1
+
+        # Offline fallback on learning_journey.journey() and career_process.public_run() removes untranslated Vietnamese
+        monkeypatch.setattr(ai_insights, "available", lambda: False)
+        en_journey = learning_journey.journey(STUDENT_ID)
+        assert en_journey["ai_plan"]["summary"] == ""
+        assert en_journey["weeks"][0]["theme"] is None
+        assert en_journey["weeks"][0]["goal"] == en_journey["weeks"][0]["objectives"][0]
+        assert en_journey["weeks"][0]["goal"] in PUBLIC
+        assert en_journey["weeks"][0]["topics"][0]["lessons"][0]["ai_reason"] is None
+
+        en_run = career_process.public_run(career_process.active_run(STUDENT_ID))
+        assert not i18n_extract.VI.search(en_run["jd"]["summary"])
+        # Stored canonical Vietnamese records remain untouched
+        assert i18n_extract.VI.search(store.roadmaps[STUDENT_ID]["schedule"]["ai_plan"]["summary"])
+        assert i18n_extract.VI.search(career_process.active_run(STUDENT_ID)["payload"]["jd"]["summary"])
+    finally:
+        i18n.set_language(None)
+
+
+def test_english_assistant_and_task_prompts_contain_no_vietnamese_instructions(monkeypatch):
+    complete_process()
+    fake = use_fake(monkeypatch, [
+        "Your coverage is 100%.",
+        json.dumps({"summary": "You should start Week 1.", "points": ["SQL foundations: 4 hours."], "next_steps": ["Begin module 1."]}),
+    ])
+    conversation = client.post(f"{A}/conversations", headers=EN).json()["conversation_id"]
+    client.post(f"{A}/conversations/{conversation}/messages", json={"content": "Summarize my readiness", "page": "plan_gap"}, headers=EN)
+    assert "write the whole reply in English" in fake.requests[0].system
+    assert not i18n_extract.VI.search(fake.requests[0].system)
+
+    response = client.post(f"{A}/tasks/learning_guide", json={}, headers=EN)
+    assert response.status_code == 200 and response.json()["message"]["mode"] == "AI"
+    assert "Write every field in English." in fake.requests[1].system
+    assert not i18n_extract.VI.search(fake.requests[1].system)
+
+
+def test_english_safety_net_translates_vietnamese_ai_leaks(monkeypatch):
+    from backend.ai_service import assistant, task_engine
+
+    fake = use_fake(monkeypatch, [
+        json.dumps({"items": ["You should start week 1 (4.0 hours).", "Next activity: SQL foundations.", "Start studying SQL now."]}),
+        json.dumps({"items": ["You should review the SQL resource [S1]."]}),
+    ])
+    try:
+        i18n.set_language("en")
+        task_out = task_engine._ensure_english_task_result(
+            {"summary": "Bạn nên bắt đầu tuần 1 (4.0 giờ).", "points": ["Hoạt động tiếp theo: SQL nền tảng."], "next_steps": ["Học SQL ngay."]},
+            "learning_guide",
+            STUDENT_ID,
+            allow_fake=True,
+        )
+        assert task_out == {
+            "summary": "You should start week 1 (4.0 hours).",
+            "points": ["Next activity: SQL foundations."],
+            "next_steps": ["Start studying SQL now."],
+        }
+        assert not i18n_extract.VI.search(json.dumps(task_out, ensure_ascii=False))
+
+        reviewed = assistant.review_reply(
+            {"text": "Bạn nên xem học liệu SQL [S1].", "tools": [], "cards": [], "evidence": []},
+            sources=[{"source_id": "S1", "title": "Intro SQL", "heading": "Học liệu Intro to SQL", "kind": "RESOURCE", "version": 1, "source_url": None, "content": "Learn SQL basics", "method": "KEYWORD"}],
+            question="How should I start SQL?",
+            user_id=STUDENT_ID,
+            allow_fake=True,
+        )
+        assert reviewed["content"] == "You should review the SQL resource [S1]."
+        assert [c["source_id"] for c in reviewed["citations"]] == ["S1"]
+        assert len(fake.requests) == 2
+    finally:
+        i18n.set_language(None)
+
+
+

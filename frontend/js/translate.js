@@ -4,8 +4,8 @@
  * The observer runs before the browser paints, so English readers never see Vietnamese flash.
  * Text the learner wrote stays as written: inputs, code blocks and [data-no-i18n].
  */
-// "Sai:" is the one label with no tone mark, so it needs naming.
-const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]|^Sai: /i;
+// Non-diacritic UI tokens ("Xem", "Sai", "Sau", "{0} tr", "vd:") also need to enter translation lookup.
+const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]|^(?:Sai|Xem|Sau)\b|\b\d+(?:[.,]\d+)?\s*tr\b|^vd:\s/i;
 const ATTRIBUTES = ["placeholder", "title", "aria-label", "alt"];
 const SKIP = "textarea, script, style, code, pre, .code, .CodeMirror, [data-no-i18n]";
 const SEPARATORS = [/ · /, /(?<=[.!?;])\s+/, /(?<=:)\s+/, / — /, /, /];

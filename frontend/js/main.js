@@ -277,6 +277,11 @@ async function start() {
         app.user = me.user;
         // A new browser follows the account; a choice made in this browser wins and is saved back.
         if (app.user.preferred_language && !window.i18n.hasStoredChoice()) window.i18n.setLang(app.user.preferred_language, { silent: true });
+        const activeLang = window.i18n.getLang();
+        if (window.i18n.hasStoredChoice() && app.user.preferred_language && app.user.preferred_language !== activeLang) {
+            app.user.preferred_language = activeLang;
+            api("/auth/me", { method: "PATCH", body: { full_name: app.user.full_name, phone: app.user.phone || "", preferred_language: activeLang } }).catch(() => {});
+        }
         await startTranslator();
         app.caps = await api("/system/capabilities");
     } catch (error) {

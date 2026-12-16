@@ -11,6 +11,7 @@ import sqlite3
 import secrets
 from datetime import datetime, timezone
 from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 import logging
 
@@ -70,7 +71,7 @@ class EmailToken(BaseModel):
 
 class ResendVerification(BaseModel):
     email: str = Field(min_length=3, max_length=254)
-    preferred_language: Literal["vi", "en"] = "vi"
+    preferred_language: Optional[Literal["vi", "en"]] = None
 
 
 class ProfileUpdate(BaseModel):
@@ -88,7 +89,7 @@ class PasswordChange(BaseModel):
 
 class ForgotPassword(BaseModel):
     email: str = Field(min_length=3, max_length=254)
-    preferred_language: Literal["vi", "en"] = "vi"
+    preferred_language: Optional[Literal["vi", "en"]] = None
 
 
 class ForgotPasswordVerifyOtp(BaseModel):
@@ -105,7 +106,7 @@ class PasswordReset(BaseModel):
 class GmailCodeRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     preferred_language: Literal["vi", "en"] = "vi"
-    purpose: Literal["login", "register"] = "login"
+    purpose: Literal["register"] = "register"
 
 
 class EmailPrecheckRequest(BaseModel):
@@ -115,14 +116,6 @@ class EmailPrecheckRequest(BaseModel):
 
 class UsernameCheckRequest(BaseModel):
     username: str = Field(min_length=1, max_length=60)
-
-
-class GmailCodeVerify(BaseModel):
-    email: str = Field(min_length=3, max_length=254)
-    code: str = Field(min_length=6, max_length=12)
-    full_name: Optional[str] = Field(default=None, max_length=100)
-    accept_terms: bool = False
-    preferred_language: Literal["vi", "en"] = "vi"
 
 
 def _error(status_code: int, code: str, message: str, details=None) -> JSONResponse:
@@ -303,7 +296,7 @@ def register(body: Registration, request: Request, background: BackgroundTasks):
             "email_verified": gmail_verified}
 
 
-def _send_verification(email: str, request: Request, background: BackgroundTasks, language: str) -> None:
+def _send_verification(email: str, request: Request, background: BackgroundTasks, language: Optional[str] = None) -> None:
     """Issue a confirmation link and mail it after the response. Silent when the account needs none."""
     issued = create_email_verification(email)
     if not issued:
@@ -315,15 +308,15 @@ def _send_verification(email: str, request: Request, background: BackgroundTasks
         return
     # Like the reset link, the token rides in the fragment so it never reaches server logs or referrers.
     background.add_task(send_email_verification, account["email"], account["full_name"], f"{base}/login#verify={token}",
-                        account.get("preferred_language") or language)
+                        language or account.get("preferred_language") or "vi")
 
 
 @router.get("/providers")
 def sign_in_providers() -> dict:
     """Which outside sign-in buttons the login page shows (5.92)."""
-    from backend import google_auth
+    from backend import facebook_auth, google_auth
 
-    return {"google": google_auth.enabled()}
+    return {"google": google_auth.enabled(), "facebook": facebook_auth.enabled()}
 
 
 def _google_redirect_uri(request: Request) -> Optional[str]:
@@ -338,10 +331,25 @@ def _to_login(code: str) -> RedirectResponse:
     return response
 
 
+def _loopback_host_redirect(request: Request) -> Optional[RedirectResponse]:
+    """Keep OAuth state cookies on the same loopback host as CAREERADAPT_PUBLIC_URL (localhost vs 127.0.0.1)."""
+    base = public_base_url(request)
+    if not base or cookie_is_secure():
+        return None
+    target = urlsplit(base)
+    if target.hostname in {"localhost", "127.0.0.1"} and request.url.hostname in {"localhost", "127.0.0.1"} and target.netloc != request.url.netloc:
+        suffix = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(f"{base}{request.url.path}{suffix}", status_code=303)
+    return None
+
+
 @router.get("/google/start")
 def google_start(request: Request, mode: Literal["login", "register"] = "login", accept_terms: bool = False):
     from backend import google_auth
 
+    hop = _loopback_host_redirect(request)
+    if hop:
+        return hop
     redirect_uri = _google_redirect_uri(request)
     if not google_auth.enabled() or not redirect_uri:
         return _to_login("unavailable")
@@ -402,6 +410,85 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     return page
 
 
+def _facebook_redirect_uri(request: Request) -> Optional[str]:
+    base = public_base_url(request)
+    return f"{base}/api/v1/auth/facebook/callback" if base else None
+
+
+def _to_facebook_login(code: str) -> RedirectResponse:
+    response = RedirectResponse(f"/login#facebook={code}", status_code=303)
+    response.headers["Cache-Control"] = "no-store"
+    response.delete_cookie(cookie_name("careeradapt_fb_oauth"), path="/api/v1/auth/facebook")
+    return response
+
+
+@router.get("/facebook/start")
+def facebook_start(request: Request, mode: Literal["login", "register"] = "login", accept_terms: bool = False):
+    from backend import facebook_auth
+
+    hop = _loopback_host_redirect(request)
+    if hop:
+        return hop
+    redirect_uri = _facebook_redirect_uri(request)
+    if not facebook_auth.enabled() or not redirect_uri:
+        return _to_facebook_login("unavailable")
+    if mode == "register" and not accept_terms:
+        return _to_facebook_login("terms")
+    url, state = facebook_auth.begin(mode, accept_terms, redirect_uri)
+    response = RedirectResponse(url, status_code=303)
+    # Lax, not Strict: the browser must send it back when Facebook redirects to the callback.
+    response.set_cookie(cookie_name("careeradapt_fb_oauth"), state, max_age=facebook_auth.STATE_SECONDS, httponly=True,
+                        secure=cookie_is_secure(), samesite="lax", path="/api/v1/auth/facebook")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/facebook/callback")
+def facebook_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    from backend import facebook_auth
+    from backend.accounts import account_for_external_sign_in, claim_unconfirmed_account, mark_email_verified
+
+    if error:
+        return _to_facebook_login("cancelled")
+    pending = facebook_auth.take_state(state, request.cookies.get(cookie_name("careeradapt_fb_oauth")))
+    redirect_uri = _facebook_redirect_uri(request)
+    if not pending or not code or not redirect_uri or not facebook_auth.enabled():
+        return _to_facebook_login("expired")
+    try:
+        claims = facebook_auth.exchange(code, pending["verifier"], redirect_uri)
+    except ValueError as failure:
+        if str(failure) == "no_email":
+            return _to_facebook_login("no_email")
+        logger.warning("Facebook sign-in refused: %s", failure)
+        return _to_facebook_login("failed")
+    except OSError as failure:
+        logger.warning("Facebook sign-in failed: %s", failure)
+        return _to_facebook_login("failed")
+    account = account_for_external_sign_in(claims["email"])
+    if account and account["disabled"]:
+        return _to_facebook_login("failed")
+    if account and account["role"] != "student":
+        return _to_facebook_login("admin")
+    if not account:
+        if pending["mode"] != "register" or not pending["accept_terms"]:
+            return _to_facebook_login("no_account")
+        name = claims["name"] if len(claims["name"]) >= 2 else claims["email"].split("@")[0][:100]
+        created = create_account(claims["email"], name, secrets.token_urlsafe(48), role="student", verified=True, terms_version=config.TERMS_VERSION)
+        account = account_for_external_sign_in(created["email"])
+    if account["email_verified_at"] is None and claim_unconfirmed_account(account["id"]):
+        from uuid import UUID
+        from backend.store import store
+
+        store.log_security_event(UUID(account["id"]), "UNCONFIRMED_ACCOUNT_CLAIMED", "Đăng nhập Facebook vào tài khoản chưa xác nhận email: đã đặt mật khẩu mới và đăng xuất mọi phiên cũ.")
+    mark_email_verified(account["id"])
+    token, csrf_token = create_session(account["id"])
+    page = HTMLResponse('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/app"><title>CareerAdapt AI</title><a href="/app">CareerAdapt AI</a>')
+    set_session_cookies(page, token, csrf_token)
+    page.delete_cookie(cookie_name("careeradapt_fb_oauth"), path="/api/v1/auth/facebook")
+    page.headers["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    return page
+
+
 @router.post("/email/check")
 def email_precheck(body: EmailPrecheckRequest):
     """Fast (<60ms) pre-check of email syntax, Gmail rules, DNS MX records, bounce cache, and duplicate registration."""
@@ -442,9 +529,6 @@ def gmail_send_code(body: GmailCodeRequest, request: Request):
     ip = request.client.host if request.client else "unknown"
     if not gmail_otp.begin_otp_request(ip):
         return _error(429, "RATE_LIMITED", "Bạn đã yêu cầu quá nhiều lần. Vui lòng thử lại sau.")
-    wait = gmail_otp.resend_wait_seconds(email)
-    if wait > 0:
-        return _error(429, "GMAIL_OTP_COOLDOWN", "Vui lòng đợi ít giây trước khi gửi lại mã xác thực.", {"wait_seconds": wait})
 
     account = account_for_external_sign_in(email)
     if body.purpose == "register" and account:
@@ -453,6 +537,15 @@ def gmail_send_code(body: GmailCodeRequest, request: Request):
         return _error(403, "ACCOUNT_DISABLED", "Tài khoản này đã bị vô hiệu hóa.")
     if account and account["role"] != "student":
         return _error(403, "GMAIL_ADMIN_FORBIDDEN", "Tài khoản quản trị chỉ đăng nhập bằng mật khẩu.")
+
+    wait = gmail_otp.resend_wait_seconds(email)
+    if wait > 0:
+        return _error(
+            429,
+            "GMAIL_OTP_COOLDOWN",
+            "Vui lòng đợi ít giây trước khi gửi lại mã xác thực.",
+            {"wait_seconds": wait, "is_new_account": account is None},
+        )
 
     code = gmail_otp.issue_code(email)
     delivered, reason = send_gmail_otp(
@@ -499,54 +592,6 @@ def gmail_delivery_status(email: str = ""):
     return {"status": state}
 
 
-@router.post("/gmail/verify-code")
-def gmail_verify_code(body: GmailCodeVerify, response: Response):
-    """Verify the 6-digit Gmail OTP and sign the learner in (creating a verified student account if new)."""
-    from backend import gmail_otp
-    from backend.accounts import account_for_external_sign_in, claim_unconfirmed_account, mark_email_verified
-
-    email = gmail_otp.normalize_gmail(body.email)
-    if not email:
-        return _error(422, "INVALID_GMAIL", "Vui lòng nhập địa chỉ Gmail hợp lệ (kết thúc bằng @gmail.com).")
-    account = account_for_external_sign_in(email)
-    if account and account["disabled"]:
-        return _error(403, "ACCOUNT_DISABLED", "Tài khoản này đã bị vô hiệu hóa.")
-    if account and account["role"] != "student":
-        return _error(403, "GMAIL_ADMIN_FORBIDDEN", "Tài khoản quản trị chỉ đăng nhập bằng mật khẩu.")
-    if not account and not body.accept_terms:
-        return _error(422, "TERMS_REQUIRED", "Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư để tạo tài khoản.")
-
-    verdict = gmail_otp.verify_code(email, body.code)
-    if verdict == "BOUNCED":
-        return _error(400, "GMAIL_NOT_FOUND", "Không thể gửi mã xác thực tới địa chỉ này. Tài khoản Gmail không tồn tại hoặc không thể nhận thư.")
-    if verdict == "TOO_MANY_ATTEMPTS":
-        return _error(429, "GMAIL_OTP_TOO_MANY_ATTEMPTS", "Bạn đã nhập sai mã quá nhiều lần. Vui lòng yêu cầu mã xác thực mới.")
-    if verdict != "OK":
-        return _error(400, "GMAIL_OTP_INVALID", "Mã xác thực không đúng hoặc đã hết hạn. Vui lòng kiểm tra lại hoặc gửi mã mới.")
-
-    if not account:
-        raw_name = (body.full_name or "").strip()
-        name = raw_name if len(raw_name) >= 2 else email.split("@")[0][:100]
-        created = create_account(email, name, secrets.token_urlsafe(48), role="student", verified=True, terms_version=config.TERMS_VERSION)
-        update_account_profile(created["id"], name, "", body.preferred_language)
-        account = account_for_external_sign_in(created["email"])
-    else:
-        if account["email_verified_at"] is None and claim_unconfirmed_account(account["id"]):
-            from uuid import UUID
-            from backend.store import store
-
-            store.log_security_event(
-                UUID(account["id"]),
-                "UNCONFIRMED_ACCOUNT_CLAIMED",
-                "Đăng nhập bằng mã Gmail vào tài khoản chưa xác nhận email: đã đặt mật khẩu mới và đăng xuất mọi phiên cũ.",
-            )
-        mark_email_verified(account["id"])
-
-    token, csrf_token = create_session(account["id"])
-    set_session_cookies(response, token, csrf_token)
-    return {"user": safe_user(account)}
-
-
 @router.post("/email/verify")
 def confirm_email(body: EmailToken):
     if not verify_email(body.token):
@@ -575,7 +620,7 @@ def login(body: LoginRequest, request: Request, response: Response):
             return _error(
                 422,
                 "USERNAME_ONLY_LOGIN",
-                "Vui lòng nhập tên đăng nhập (không nhập địa chỉ email). Nếu muốn dùng Gmail, hãy chọn Đăng nhập bằng Gmail bên dưới.",
+                "Vui lòng nhập tên đăng nhập (không nhập địa chỉ email). Bạn cũng có thể đăng nhập bằng Google hoặc Facebook bên dưới.",
             )
         if not begin_login_attempt(uname, ip):
             return _error(429, "LOGIN_RATE_LIMITED", "Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau 15 phút.")
@@ -718,7 +763,7 @@ def forgot_password(body: ForgotPassword, request: Request, background: Backgrou
                 logger.error("Password reset requested but CAREERADAPT_PUBLIC_URL is not set in production; no email was sent.")
             else:
                 link = f"{base}/login#reset={token}"
-                background.add_task(_deliver_reset, account["email"], account["full_name"], link, account.get("preferred_language") or body.preferred_language)
+                background.add_task(_deliver_reset, account["email"], account["full_name"], link, body.preferred_language or account.get("preferred_language") or "vi")
     return {"ok": True, "expires_in_minutes": RESET_TOKEN_SECONDS // 60}
 
 
@@ -745,7 +790,7 @@ def forgot_password_send_code(body: ForgotPassword, request: Request):
         return _error(403, "ACCOUNT_DISABLED", "Tài khoản này đã bị vô hiệu hóa.")
 
     profile = get_account_profile(account["id"]) or {}
-    lang = profile.get("preferred_language") or body.preferred_language
+    lang = body.preferred_language or profile.get("preferred_language") or "vi"
     code = gmail_otp.issue_reset_otp(account["email"])
     if not send_password_reset_otp(account["email"], account["full_name"], code, gmail_otp.RESET_OTP_TTL_SECONDS // 60, lang):
         gmail_otp.discard_reset_otp(account["email"])

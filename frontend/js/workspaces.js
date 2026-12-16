@@ -30,7 +30,7 @@ const statusBadge = status => {
 };
 
 function tableHtml(columns, rows, { blank = "trống" } = {}) {
-    return `<table data-no-i18n><thead><tr>${columns.map(column => `<th>${esc(column)}</th>`).join("")}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell === "" || cell === null ? `<span class="sub">${cell === null ? "NULL" : esc(blank)}</span>` : esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    return `<table data-no-i18n><thead><tr>${columns.map(column => `<th>${esc(column)}</th>`).join("")}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell === "" || cell === null ? `<span class="sub">${cell === null ? "NULL" : esc(t(blank))}</span>` : esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
 function datasetPreview(dataset, title, open = false) {

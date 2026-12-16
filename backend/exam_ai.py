@@ -123,7 +123,7 @@ def generate(admin, skill_code: str, level: int, focus: str = "") -> dict:
         request = context if payload is None else {**context, "previous_question": payload, "check_errors": report["errors"][:8], "check_results": _check_results(report)}
         system = GENERATE_SYSTEM if payload is None else f"{GENERATE_SYSTEM}\n\n{REPAIR_NOTE}"
         try:
-            reply = ai_insights.ask(system, request, GENERATE_SCHEMA, task="exam_question_draft", user_id=admin.user_id, max_output_tokens=8000, deadline=time.monotonic() + 90)
+            reply = ai_insights.ask(system, request, GENERATE_SCHEMA, task="exam_question_draft", user_id=admin.user_id, max_output_tokens=8000, deadline=time.monotonic() + 90, localize=False)
             candidate = contributions._clean_payload("EXAM", _parse(reply))
         except ai_insights.Unavailable as error:
             if payload is None:

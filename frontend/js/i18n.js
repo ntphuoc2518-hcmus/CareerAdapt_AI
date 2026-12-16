@@ -57,6 +57,8 @@
             "login.bot.error": "Có gì đó chưa đúng. Xem thông báo bên dưới rồi thử lại nhé.",
             "login.bot.success": "Tuyệt! Xem thông báo bên dưới để làm bước tiếp theo nhé.",
             "login.footerSlogan": "Học đúng trọng tâm, tiến xa hơn.",
+            "landing.pageTitle": "CareerAdapt AI · Đo năng lực Data Analyst bằng bài làm thật",
+            "landing.logoAlt": "CareerAdapt AI · Hiểu đúng năng lực · Vững bước tương lai",
             "landing.signIn": "Đăng nhập",
             "landing.eyebrow": "DÀNH CHO SINH VIÊN HƯỚNG TỚI DATA ANALYST",
             "landing.title": "Biết chính xác bạn còn cách JD bao xa.",
@@ -146,6 +148,16 @@
             "login.googleExpired": "Phiên đăng nhập Google đã hết hạn. Hãy thử lại.",
             "login.googleFailed": "Không đăng nhập được bằng Google. Hãy thử lại hoặc dùng email và mật khẩu.",
             "login.googleUnavailable": "Đăng nhập bằng Google chưa được bật trên hệ thống này.",
+            "login.facebookShort": "Facebook",
+            "login.facebook": "Đăng nhập bằng Facebook",
+            "login.facebookRegister": "Tạo tài khoản bằng Facebook",
+            "login.facebookNoAccount": "Email từ Facebook này chưa có tài khoản. Hãy đồng ý điều khoản rồi bấm Facebook để tạo nhanh.",
+            "login.facebookNoEmail": "Tài khoản Facebook này chưa cung cấp hoặc chưa xác nhận địa chỉ email. Hãy dùng Gmail hoặc đăng ký bằng email.",
+            "login.facebookAdmin": "Tài khoản quản trị chỉ đăng nhập bằng mật khẩu.",
+            "login.facebookCancelled": "Bạn đã hủy đăng nhập bằng Facebook.",
+            "login.facebookExpired": "Phiên đăng nhập Facebook đã hết hạn. Hãy thử lại.",
+            "login.facebookFailed": "Không đăng nhập được bằng Facebook. Hãy thử lại hoặc dùng tên đăng nhập và mật khẩu.",
+            "login.facebookUnavailable": "Đăng nhập bằng Facebook chưa được cấu hình (cần FACEBOOK_APP_ID và FACEBOOK_APP_SECRET trong .env).",
             "login.gmailButton": "Đăng nhập bằng Gmail",
             "login.gmailRegisterButton": "Tạo tài khoản bằng Gmail",
             "login.titleGmail": "Đăng nhập bằng Gmail",
@@ -176,8 +188,9 @@
             "login.emailMailboxVerifiedSent": "✓ Hộp thư hợp lệ — đã gửi mã xác thực 6 chữ số",
             "login.emailDomainValid": "✓ Tên miền email hợp lệ",
             "login.registeredGmailVerified": "Đã xác thực Gmail và tạo tài khoản cho {email}. Bạn có thể đăng nhập ngay.",
-            "login.gmailCodeSent": "Đã gửi mã 6 chữ số tới {email} (hiệu lực 5 phút).",
-            "login.gmailCodeResent": "Đã gửi lại mã xác thực mới tới {email} (hiệu lực 5 phút).",
+            "login.gmailCodeSent": "Đã gửi mã 6 chữ số tới {email} (hiệu lực 5 phút). Nếu chưa thấy, hãy kiểm tra mục Thư rác / Tất cả thư.",
+            "login.gmailCodeResent": "Đã gửi lại mã xác thực mới tới {email} (hiệu lực 5 phút). Hãy kiểm tra hộp thư đến hoặc Thư rác / Tất cả thư.",
+            "login.gmailCodeAlreadySent": "Mã 6 chữ số vừa được gửi tới {email}. Hãy kiểm tra hộp thư đến (hoặc Thư rác / Tất cả thư) hoặc đợi {seconds} giây để gửi lại.",
             "login.registeredVerify": "Đã tạo tài khoản cho {email}. Hãy mở email xác nhận chúng tôi vừa gửi (hiệu lực 24 giờ), rồi đăng nhập.",
             "login.verifySent": "Nếu {email} có tài khoản chưa xác nhận, một email xác nhận mới (hiệu lực 24 giờ) đã được gửi.",
             "login.verified": "Đã xác nhận email. Bây giờ bạn có thể đăng nhập.",
@@ -188,6 +201,8 @@
             "login.termsAnd": "và",
             "login.privacyLink": "Chính sách quyền riêng tư",
             "legal.short": "Điều khoản và quyền riêng tư",
+            "legal.pageTitle": "Điều khoản và Quyền riêng tư · CareerAdapt AI",
+            "sp.pageTitle": "Hồ sơ năng lực · CareerAdapt AI",
             "sp.loading": "Đang tải hồ sơ…",
             "sp.about": "Đo năng lực của bạn",
             "legal.home": "Giới thiệu",
@@ -219,7 +234,7 @@
 
             // Server error codes
             "error.INVALID_CREDENTIALS": "Tên đăng nhập hoặc mật khẩu không chính xác.",
-            "error.USERNAME_ONLY_LOGIN": "Vui lòng nhập tên đăng nhập (không nhập địa chỉ email). Nếu muốn dùng Gmail, hãy chọn Đăng nhập bằng Gmail bên dưới.",
+            "error.USERNAME_ONLY_LOGIN": "Vui lòng nhập tên đăng nhập (không nhập địa chỉ email). Bạn cũng có thể đăng nhập bằng Google hoặc Facebook bên dưới.",
             "error.LOGIN_RATE_LIMITED": "Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau 15 phút.",
             "error.RATE_LIMITED": "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.",
             "error.INVALID_EMAIL": "Vui lòng nhập địa chỉ email hợp lệ.",
@@ -356,6 +371,8 @@
             "login.bot.error": "Something isn't right. Check the message below and try again.",
             "login.bot.success": "Great! See the message below for the next step.",
             "login.footerSlogan": "Learn what matters, go further.",
+            "landing.pageTitle": "CareerAdapt AI · Measure Data Analyst skills with real work",
+            "landing.logoAlt": "CareerAdapt AI · Know your true skills · Step firmly into the future",
             "landing.signIn": "Sign in",
             "landing.eyebrow": "FOR STUDENTS AIMING AT DATA ANALYST ROLES",
             "landing.title": "Know exactly how far you are from the job description.",
@@ -445,6 +462,16 @@
             "login.googleExpired": "The Google sign-in expired. Please try again.",
             "login.googleFailed": "Signing in with Google did not work. Try again or use your email and password.",
             "login.googleUnavailable": "Signing in with Google is not turned on for this system.",
+            "login.facebookShort": "Facebook",
+            "login.facebook": "Sign in with Facebook",
+            "login.facebookRegister": "Sign up with Facebook",
+            "login.facebookNoAccount": "This Facebook email has no account yet. Agree to the terms, then choose Facebook to sign up.",
+            "login.facebookNoEmail": "This Facebook account did not share a verified email address. Please use Gmail or register with your email.",
+            "login.facebookAdmin": "Administrator accounts sign in with a password only.",
+            "login.facebookCancelled": "You cancelled signing in with Facebook.",
+            "login.facebookExpired": "The Facebook sign-in expired. Please try again.",
+            "login.facebookFailed": "Signing in with Facebook did not work. Try again or use your username and password.",
+            "login.facebookUnavailable": "Signing in with Facebook is not configured yet (set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET in .env).",
             "login.gmailButton": "Sign in with Gmail",
             "login.gmailRegisterButton": "Sign up with Gmail",
             "login.titleGmail": "Sign in with Gmail",
@@ -475,8 +502,9 @@
             "login.emailMailboxVerifiedSent": "✓ Mailbox verified — 6-digit code sent",
             "login.emailDomainValid": "✓ Email domain is valid",
             "login.registeredGmailVerified": "Gmail verified and account created for {email}. You can sign in now.",
-            "login.gmailCodeSent": "Sent a 6-digit code to {email} (valid for 5 minutes).",
-            "login.gmailCodeResent": "Sent a new verification code to {email} (valid for 5 minutes).",
+            "login.gmailCodeSent": "Sent a 6-digit code to {email} (valid for 5 minutes). Check Spam or All Mail if you don't see it yet.",
+            "login.gmailCodeResent": "Sent a new verification code to {email} (valid for 5 minutes). Check your Inbox or Spam / All Mail.",
+            "login.gmailCodeAlreadySent": "A 6-digit code was just sent to {email}. Check your Inbox (or Spam / All Mail), or wait {seconds} seconds to resend.",
             "login.registeredVerify": "Account created for {email}. Open the confirmation email we just sent (valid for 24 hours), then sign in.",
             "login.verifySent": "If {email} has an unconfirmed account, a new confirmation email (valid for 24 hours) has been sent.",
             "login.verified": "Email confirmed. You can sign in now.",
@@ -487,6 +515,8 @@
             "login.termsAnd": "and the",
             "login.privacyLink": "Privacy policy",
             "legal.short": "Terms and privacy",
+            "legal.pageTitle": "Terms and Privacy · CareerAdapt AI",
+            "sp.pageTitle": "Skill profile · CareerAdapt AI",
             "sp.loading": "Loading profile…",
             "sp.about": "Measure your skills",
             "legal.home": "About",
@@ -516,7 +546,7 @@
             "pw.unmet": "not met",
 
             "error.INVALID_CREDENTIALS": "Incorrect username or password.",
-            "error.USERNAME_ONLY_LOGIN": "Please sign in with your username (not an email address). To use Gmail, choose Sign in with Gmail below.",
+            "error.USERNAME_ONLY_LOGIN": "Please sign in with your username (not an email address). You can also sign in with Google or Facebook below.",
             "error.LOGIN_RATE_LIMITED": "Too many failed sign-in attempts. Please try again in 15 minutes.",
             "error.RATE_LIMITED": "Too many attempts. Please try again later.",
             "error.INVALID_EMAIL": "Please enter a valid email address.",
@@ -643,7 +673,9 @@
         scope.querySelectorAll("[data-i18n-placeholder]").forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
         scope.querySelectorAll("[data-i18n-aria-label]").forEach(el => { el.setAttribute("aria-label", t(el.dataset.i18nAriaLabel)); });
         scope.querySelectorAll("[data-i18n-title]").forEach(el => { el.title = t(el.dataset.i18nTitle); });
+        scope.querySelectorAll("[data-i18n-alt]").forEach(el => { el.setAttribute("alt", t(el.dataset.i18nAlt)); });
         document.documentElement.lang = current;
+        window.careerTheme?.mark?.();
         document.querySelectorAll("[data-lang-option]").forEach(button => {
             const active = button.dataset.langOption === current;
             button.classList.toggle("is-active", active);
@@ -653,10 +685,11 @@
 
     function setLang(lang, options = {}) {
         if (!SUPPORTED.includes(lang)) return;
+        const changed = lang !== current;
         current = lang;
         try { window.localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* private mode: keep in memory */ }
         apply();
-        if (!options.silent) listeners.forEach(listener => listener(lang));
+        if (!options.silent && (changed || options.force)) listeners.forEach(listener => listener(lang));
     }
 
     function translateLegacy(text) {
