@@ -322,6 +322,21 @@ async function overviewPage() {
             ${data.weeks.length ? `<div class="jr-weeks">${data.weeks.map(weekTile).join("")}</div>` : `<div class="card">${emptyView("Không có bài học cần xếp", "Bạn đã đạt mục tiêu trên các kỹ năng đã đo, hoặc xem nút Chưa xếp được.")}</div>`}</section>
         ${rhythmCard(data.rhythm)}</div>`);
     startSessionClocks();
+    const moreDetails = document.querySelector(".jr-more");
+    moreDetails?.addEventListener("toggle", () => {
+        if (!moreDetails.open) return;
+        const menu = moreDetails.querySelector(".jr-more-menu");
+        const card = moreDetails.closest(".jr-toolbar");
+        if (!menu || !card) return;
+        moreDetails.classList.remove("is-right");
+        const btnRect = moreDetails.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        const menuWidth = menu.getBoundingClientRect().width || 240;
+        const rightLimit = Math.min(cardRect.right, window.innerWidth - 12);
+        const fitsRight = btnRect.left + menuWidth <= rightLimit;
+        const fitsLeft = btnRect.right - menuWidth >= Math.max(cardRect.left, 12);
+        moreDetails.classList.toggle("is-right", !fitsRight && fitsLeft);
+    });
     register({
         actions: {
             "jr-panel": element => {
@@ -336,7 +351,7 @@ async function overviewPage() {
             },
             "pb-open": element => {
                 element.closest("details")?.removeAttribute("open");
-                openModal(`<div class="jr-modal is-board"><div class="jr-modal-head">${tile("trophy", "brand")}<div><h2>Bảng xếp hạng học tập</h2><p class="sub small">So sánh giờ học, ngày học, bài kiểm tra và bài đã đạt</p></div>
+                openModal(`<div class="jr-modal is-board"><div class="jr-modal-head">${tile("trophy", "brand")}<div><h2>Bảng xếp hạng học tập</h2></div>
                     <button class="icon-btn jr-modal-close" type="button" data-close-modal aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
                     <div class="jr-modal-body"><div id="pb-slot"></div></div></div>`, { wide: true });
                 mountProgressBoard(document.getElementById("pb-slot")); // 6.1: compared on how people study, not on skill levels
