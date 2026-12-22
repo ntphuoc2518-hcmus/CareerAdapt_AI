@@ -27,7 +27,17 @@ def test_the_roadmap_toolbar_keeps_the_main_actions_and_a_menu_for_the_rest():
         assert item in menu, item
     # The leaderboard opens in a dialog instead of filling the page.
     assert 'id="pb-slot"' in roadmap[roadmap.index('"pb-open": element =>'):] and '<div id="pb-slot"></div>\n        ${rhythmCard' not in roadmap
-    assert re.search(r"\.jr-more-menu \{[^}]*right: 0;[^}]*max-width: calc\(100vw - 32px\)", CSS)
+    base_menu = re.search(r"(?m)^\.jr-more-menu\s*\{([^}]*)\}", CSS)
+    right_menu = re.search(r"(?m)^\.jr-more\.is-right \.jr-more-menu\s*\{([^}]*)\}", CSS)
+    assert base_menu and right_menu
+    def props(body):
+        return {k.strip(): v.strip() for d in body.split(";") if ":" in d for k, v in (d.split(":", 1),)}
+    base_props = props(base_menu.group(1))
+    right_props = props(right_menu.group(1))
+    assert base_props.get("max-width") == "calc(100vw - 32px)"
+    assert base_props.get("left") == "0" and base_props.get("right") == "auto"
+    assert right_props.get("left") == "auto" and right_props.get("right") == "0"
+    assert 'classList.toggle("is-right"' in roadmap
 
 
 def test_the_gap_legend_and_the_salary_notes_open_from_buttons():
