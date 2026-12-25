@@ -1086,6 +1086,10 @@ ul {
     --look-x: 0px;
     --look-y: 0px;
     --tilt: 0deg;
+    --eye-x: 0px;
+    --eye-y: 0px;
+    --shine-x: 0px;
+    --shine-y: 0px;
     position: absolute;
     inset: 0;
     transform: translate(var(--look-x), var(--look-y)) rotate(var(--tilt));
@@ -1141,8 +1145,22 @@ ul {
     filter: drop-shadow(0 6px 10px rgba(15, 30, 61, .18));
 }
 
+.login-bot-face .xf-eyes {
+    transform: translate(var(--eye-x, 0px), var(--eye-y, 0px));
+    transition: transform .12s cubic-bezier(.22, 1, .36, 1);
+}
+
+.login-bot-face .xf-shine {
+    transform: translate(var(--shine-x, 0px), var(--shine-y, 0px));
+    transition: transform .12s cubic-bezier(.22, 1, .36, 1);
+}
+
 .login-bot[data-eyes="closed"] .login-bot-look {
     --look-y: 2px;
+    --eye-x: 0px;
+    --eye-y: 0px;
+    --shine-x: 0px;
+    --shine-y: 0px;
 }
 
 /* Speech bubble with a tail pointing at the robot. */
@@ -1412,6 +1430,16 @@ ul {
     }
 
     .login-bot-look {
+        --eye-x: 0px;
+        --eye-y: 0px;
+        --shine-x: 0px;
+        --shine-y: 0px;
+        transition: none;
+        transform: none;
+    }
+
+    .login-bot-face .xf-eyes,
+    .login-bot-face .xf-shine {
         transition: none;
         transform: none;
     }

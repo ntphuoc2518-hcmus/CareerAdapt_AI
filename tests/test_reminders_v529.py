@@ -166,3 +166,26 @@ def test_an_older_reminder_with_an_iso_date_is_shown_day_first(clock):
     store.db.execute("UPDATE reminder_jobs SET body = 'Dự kiến hoàn thành trước 2026-11-15.' WHERE reminder_id = ?", (item["reminder_id"],))
     shown = next(row for row in reminders()["active"] if row["reminder_id"] == item["reminder_id"])
     assert shown["body"] == "Dự kiến hoàn thành trước 15/11/2026."
+
+
+def test_global_scan_skips_activity_plan_entries_without_planned_end(clock):
+    import uuid
+    from backend.learning_cycle_service import run_scan
+
+    student_2_id = uuid.UUID("22222222-2222-2222-2222-222222222222")
+    activity_id, end = first_lesson()
+    store.roadmaps[student_2_id] = {
+        "roadmap_id": "rm-seeded-no-dates",
+        "roadmap_version": 1,
+        "activity_plan": {
+            "ACT_DQ_01": {"activity_id": "ACT_DQ_01", "kind": "LEARNING", "skill_code": "DATA_QUALITY"},
+            "ACT_SQL_01": {"activity_id": "ACT_SQL_01", "kind": "LEARNING", "planned_end": "not-a-date"},
+        },
+        "activity_progress": {},
+        "schedule": {"scheduled_weeks": []},
+    }
+    clock.now = end + timedelta(days=2)
+    run_scan()
+    active = reminders()["active"]
+    assert any(item["activity_id"] == activity_id and item["state"] == "OVERDUE" for item in active)
+    assert reminders(STUDENT_2)["active"] == []

@@ -386,21 +386,27 @@ def _scan_activity_deadlines(now: datetime, user_id: Optional[uuid.UUID]) -> int
         version = roadmap.get("roadmap_version")
         progress = roadmap.get("activity_progress", {})
         for activity_id, plan in roadmap["activity_plan"].items():
-            if plan.get("kind") != "LEARNING" or not preferences["enabled_kinds"].get("ACTIVITY_DUE", True):
+            if not isinstance(plan, dict) or plan.get("kind") != "LEARNING" or not preferences["enabled_kinds"].get("ACTIVITY_DUE", True):
                 continue
             if (progress.get(activity_id) or {}).get("status") == "COMPLETED":
                 continue
-            end = date.fromisoformat(plan["planned_end"])
+            planned_end = plan.get("planned_end")
+            if not planned_end:
+                continue
+            try:
+                end = date.fromisoformat(str(planned_end))
+            except ValueError:
+                continue
             title = (store.get_activity(activity_id) or {}).get("title", activity_id)
-            payload = {"activity_id": activity_id, "planned_end": plan["planned_end"], "activity_title": title}
+            payload = {"activity_id": activity_id, "planned_end": str(planned_end), "activity_title": title}
             if today > end:
-                key = f"OVERDUE:{activity_id}:{plan['planned_end']}:{version}"
+                key = f"OVERDUE:{activity_id}:{planned_end}:{version}"
                 count += int(_insert_reminder(_user(owner), "ACTIVITY_DUE", activity_id, key,
                                               f"Quá hạn dự kiến: {title}", "Trễ hạn chỉ là trạng thái kế hoạch, không phải đánh giá năng lực. Bạn có thể cập nhật tiến độ hoặc lập lại lịch.",
                                               {**payload, "state": "OVERDUE"}, now.isoformat()))
                 valid.add(key)
             elif (end - today).days <= DUE_SOON_DAYS:
-                key = f"DUE_SOON:{activity_id}:{plan['planned_end']}:{version}"
+                key = f"DUE_SOON:{activity_id}:{planned_end}:{version}"
                 count += int(_insert_reminder(_user(owner), "ACTIVITY_DUE", activity_id, key,
                                               f"Sắp đến hạn: {title}", f"Dự kiến hoàn thành trước {end.strftime('%d/%m/%Y')}.",
                                               {**payload, "state": "DUE_SOON"}, now.isoformat()))

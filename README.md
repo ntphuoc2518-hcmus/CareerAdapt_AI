@@ -70,6 +70,23 @@ pip install -r requirements-dev.txt
 - **Zero-Configuration Offline Mode:** No `.env` file is required for local development. When omitted, the server runs with `LLM_PROVIDER=mock`, initializing `data/careeradapt.sqlite3` and `data/accounts.sqlite3` from seed files (`data/*.json`, `data/*.csv`) while preserving full deterministic grading, DAG scheduling, and rule-based explanations. To enable Gemini, copy `.env.example` to `.env`, set `LLM_PROVIDER=gemini` and `LLM_API_KEY`, and never commit `.env` to Git.
 - **Automatic Database Migrations & Backups:** First startup on upgraded schemas automatically creates pre-migration backups (`data/careeradapt.sqlite3.pre-v2.bak`, `data/careeradapt.sqlite3.pre-ai1.bak`) and performs additive, non-destructive migrations. Legacy `data/learner_state_v1.json` records (if present) are imported once without altering the original file.
 
+### Creating an Administrator Account
+
+Public registration on `/login` exclusively provisions learner (`student`) accounts. To create an administrator (`admin`) account locally without recording credentials in shell history, run the interactive CLI utility:
+
+```bash
+python -m backend.create_admin
+# Windows (.venv): .\.venv\Scripts\python.exe -m backend.create_admin
+```
+
+Follow the four prompts:
+
+1. **Admin email:** A valid, unused email address. Use a dedicated email separate from any learner Google/Facebook OAuth account, as external OAuth sign-in is restricted exclusively to `student` accounts.
+2. **Full name:** `2–100` characters.
+3. **Password & confirmation:** At least `8` characters including at least one uppercase letter and one special character (must not contain the account's name or email; terminal input is hidden while typing).
+
+**Signing in:** The account's `username` is automatically derived from the email local-part (before `@`, normalized to valid username characters and editable later under **Profile**). Administrators sign in at `/login` strictly with **username + password**.
+
 ---
 
 ## System Architecture & Repository Structure

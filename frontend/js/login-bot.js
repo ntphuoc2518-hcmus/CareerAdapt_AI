@@ -73,20 +73,53 @@ import { faceSvg, setExpression } from "./faces.js";
         return open ? open[0] : "login";
     }
 
-    function aim(x, y, tilt) {
+    function aim(x, y, tilt, eyeX = 0, eyeY = 0, shineX = 0, shineY = 0) {
         look.style.setProperty("--look-x", `${x.toFixed(1)}px`);
         look.style.setProperty("--look-y", `${y.toFixed(1)}px`);
         look.style.setProperty("--tilt", `${tilt.toFixed(1)}deg`);
+        look.style.setProperty("--eye-x", `${eyeX.toFixed(1)}px`);
+        look.style.setProperty("--eye-y", `${eyeY.toFixed(1)}px`);
+        look.style.setProperty("--shine-x", `${shineX.toFixed(1)}px`);
+        look.style.setProperty("--shine-y", `${shineY.toFixed(1)}px`);
     }
 
     function aimAt(element) {
-        if (!element || reduced.matches) return aim(0, 0, 0);
+        if (!element || reduced.matches) return aim(0, 0, 0, 0, 0, 0, 0);
         const from = bot.querySelector(".login-bot-stage").getBoundingClientRect();
         const to = element.getBoundingClientRect();
         const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
         const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
         const length = Math.hypot(dx, dy) || 1;
-        aim(dx / length * 6, dy / length * 5, Math.max(-9, Math.min(9, dx / length * 9)));
+        aim(dx / length * 6, dy / length * 5, Math.max(-9, Math.min(9, dx / length * 9)), 0, 0, 0, 0);
+    }
+
+    const measureCtx = document.createElement("canvas").getContext("2d");
+
+    function aimAtCaret(input) {
+        if (!input || reduced.matches) return aim(0, 0, 0, 0, 0, 0, 0);
+        if (input.type === "password") return aimAt(input);
+        const to = input.getBoundingClientRect();
+        const style = window.getComputedStyle(input);
+        const padLeft = parseFloat(style.paddingLeft) || 0;
+        const padRight = parseFloat(style.paddingRight) || 0;
+        const usableWidth = Math.max(1, to.width - padLeft - padRight);
+        const caretPos = typeof input.selectionStart === "number" ? input.selectionStart : input.value.length;
+        const beforeCaret = input.value.slice(0, caretPos);
+        let measuredWidth = 0;
+        if (measureCtx && beforeCaret) {
+            measureCtx.font = style.font || `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            measuredWidth = measureCtx.measureText(beforeCaret).width;
+        }
+        const caretOffset = Math.max(0, Math.min(usableWidth, measuredWidth - (input.scrollLeft || 0)));
+        const progress = caretOffset / usableWidth;
+        const eyeX = Math.max(-10, Math.min(12, -9 + progress * 20));
+        const eyeY = 6.5;
+        const shineX = -1.5 + progress * 11.3;
+        const shineY = 13.5;
+        const lookX = -2 + progress * 8;
+        const lookY = 6;
+        const tilt = -3 + progress * 8;
+        aim(lookX, lookY, tilt, eyeX, eyeY, shineX, shineY);
     }
 
     function settle() {
@@ -96,7 +129,7 @@ import { faceSvg, setExpression } from "./faces.js";
             if (focused || (message && !message.hidden)) return;
             eyes("");
             say(GREETING[mode()]);
-            aim(0, 0, 0);
+            aim(0, 0, 0, 0, 0, 0, 0);
         }, 900);
     }
 
@@ -104,8 +137,8 @@ import { faceSvg, setExpression } from "./faces.js";
     function onFocus(input) {
         focused = input;
         clearTimeout(settleTimer);
-        aimAt(input);
         if (input.dataset.botPassword !== undefined) {
+            aimAt(input);
             if (input.type === "password") {
                 eyes("closed");
                 say("login.bot.password");
@@ -116,6 +149,7 @@ import { faceSvg, setExpression } from "./faces.js";
             }
             return;
         }
+        aimAtCaret(input);
         eyes("");
         say(input.dataset.botLine || FIELD_LINES[input.id] || GREETING[mode()]);
     }
@@ -125,10 +159,17 @@ import { faceSvg, setExpression } from "./faces.js";
         input.addEventListener("focus", () => onFocus(input));
         input.addEventListener("blur", () => { if (focused === input) focused = null; settle(); });
         input.addEventListener("input", () => {
+            if (focused === input && input.type !== "password") aimAtCaret(input);
             // A small nod while typing in a visible field, at most a few times a second.
             if (input.type === "password" || performance.now() - nodAt < 380) return;
             nodAt = performance.now();
             play("do-nod");
+        });
+        input.addEventListener("keyup", () => {
+            if (focused === input && input.type !== "password") aimAtCaret(input);
+        });
+        input.addEventListener("click", () => {
+            if (focused === input && input.type !== "password") aimAtCaret(input);
         });
         if (input.dataset.botPassword !== undefined) {
             // The eye button switches type between password and text.
@@ -194,10 +235,14 @@ import { faceSvg, setExpression } from "./faces.js";
             const dx = event.clientX - (box.left + box.width / 2);
             const dy = event.clientY - (box.top + box.height / 2);
             const reach = Math.max(260, Math.hypot(dx, dy));
-            aim(dx / reach * 6, dy / reach * 5, dx / reach * 8);
+            const nx = dx / reach;
+            const ny = dy / reach;
+            const shineX = Math.max(-2, Math.min(10, 4.2 + nx * 6));
+            const shineY = ny > 0 ? Math.min(14, ny * 15) : Math.max(-2, ny * 3);
+            aim(nx * 6, ny * 5, nx * 8, nx * 9, ny * 7, shineX, shineY);
         });
     }, { passive: true });
-    document.addEventListener("pointerleave", () => { if (!focused) aim(0, 0, 0); });
+    document.addEventListener("pointerleave", () => { if (!focused) aim(0, 0, 0, 0, 0, 0, 0); });
 
     // Hovering the robot makes it hop once (a small reward for noticing it).
     bot.querySelector(".login-bot-stage").addEventListener("pointerenter", () => { if (!focused) play("do-hop"); });
