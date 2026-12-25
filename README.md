@@ -79,13 +79,14 @@ python -m backend.create_admin
 # Windows (.venv): .\.venv\Scripts\python.exe -m backend.create_admin
 ```
 
-Follow the four prompts:
+Follow the five prompts:
 
 1. **Admin email:** A valid, unused email address. Use a dedicated email separate from any learner Google/Facebook OAuth account, as external OAuth sign-in is restricted exclusively to `student` accounts.
-2. **Full name:** `2–100` characters.
-3. **Password & confirmation:** At least `8` characters including at least one uppercase letter and one special character (must not contain the account's name or email; terminal input is hidden while typing).
+2. **Username:** `4–24` ASCII characters (`a-z`, `0-9`, `.`, `_`, starting with a letter, ending with a letter or digit, no consecutive dots/underscores). Press `Enter` to accept the suggested default derived from the email prefix; reserved admin handles such as `admin` or `quantri` are allowed via CLI.
+3. **Full name:** `2–100` characters.
+4. **Password & confirmation:** At least `8` characters including at least one uppercase letter and one special character (must not contain the account's name or email; terminal input is hidden while typing).
 
-**Signing in:** The account's `username` is automatically derived from the email local-part (before `@`, normalized to valid username characters and editable later under **Profile**). Administrators sign in at `/login` strictly with **username + password**.
+**Signing in:** After creation, the CLI prints the exact `Username`, `Email`, and `Full name`. Administrators sign in at `/login` strictly with **username + password**.
 
 ---
 
